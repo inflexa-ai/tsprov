@@ -1,0 +1,20 @@
+{
+  "prefix": { "ex": "http://example.org/", "default": "http://default.example/" },
+  "entity": {
+    "ex:text": {
+      "prov:label": "Zürich \u2028 😀 \"q\" \\ \n\t",
+      "ex:custom": { "$": "x", "type": "ex:datatype" },
+      "ex:region": { "$": "y", "lang": "en-GB" }
+    },
+    "ex:three": [{ "ex:n": "1" }, { "ex:n": "2" }, { "ex:n": "3" }]
+  },
+  "used": {
+    "_:id1": [{ "prov:activity": "ex:a" }, { "prov:activity": "ex:a" }],
+    "ex:one-end": { "prov:activity": "ex:a" },
+    "ex:no-end": { "prov:role": "input" }
+  },
+  "bundle": {
+    "ex:own-default": { "prefix": { "default": "http://inner.example/" }, "entity": { "x": {} } },
+    "ex:empty": {}
+  }
+}

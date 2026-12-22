@@ -105,11 +105,11 @@ jobs:
         if: steps.npm-check.outputs.published == 'false'
         run: bun run build
 
-      # Gate the publish on the artifacts actually executing: a type-correct build can
-      # still be runtime-empty, so this loads both the ESM and CJS entry points under
-      # Node (the stricter resolver, and the runtime consumers actually use) and
-      # round-trips a document, failing here rather than after a broken publish.
-      - name: Smoke-test built artifacts
+      # Gate the publish on the packed tarball: a type-correct build can still be
+      # runtime-empty, so this loads the ESM and CJS entry points from the tarball under
+      # Node, round-trips a document, and typechecks a consumer, failing here rather than
+      # after a broken publish.
+      - name: Smoke-test the packed tarball
         if: steps.npm-check.outputs.published == 'false'
         run: bun run smoke
 

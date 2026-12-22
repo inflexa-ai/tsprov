@@ -97,6 +97,14 @@ describe("ProvDocument.unified", () => {
     expect(u).toBeInstanceOf(ProvDocument);
     expect(u.getRecord("ex:e")).toHaveLength(1);
   });
+
+  test("keeps the order of the bundles", () => {
+    const d = new ProvDocument();
+    d.addNamespace("ex", EX);
+    for (const id of ["ex:z", "ex:a", "ex:m"]) d.bundle(id).entity("ex:e");
+
+    expect(d.unified().bundles.map((b) => String(b.identifier))).toEqual(["ex:z", "ex:a", "ex:m"]);
+  });
 });
 
 // Two ISO-8601 instants an hour apart. Rendered PROV-N carries the wall-clock
