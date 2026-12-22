@@ -30,12 +30,17 @@ Some results are not obvious, and each one is intended:
 - The prefix is not part of a qualified name. Names from two prefixes of one URI are equal.
 - The prefix is part of a namespace.
 - An `Identifier` and a `QualifiedName` with one URI are equal, but their keys are different.
-- A record without an identifier can equal a record that has one. The comparison looks at the identifier
-  only when the left record has one.
+- A record without an identifier never equals a record that has one. In Python the answer depends on the
+  side.
+- A bundle never equals a document.
 - A bundle or a document has no `key`. It can change, thus it must never be a key.
 
 `valueKey()` puts a type tag before each attribute value. Without the tag, the string `"http://x"` and
 the qualified name with that URI are the same value.
+
+A value can contain the characters that separate the fields of a `key`. Thus each field escapes them, and
+two different records never have one `key`. This is necessary because `unified()` keeps one of equal
+anonymous records: a false match deletes a record.
 
 `ns()` returns one shared object for each pair of prefix and URI, and a namespace returns one object for
 each name. Thus the constants are singletons. Code outside the constants must still use `equals()`,
@@ -44,9 +49,17 @@ because two namespaces can give different objects with one URI.
 ## Order
 
 Equality ignores order, but the writers keep the order of insertion. Products hash and sign PROV-JSON
-output, so a change of the order is a change of the output. An identifier such as `10` is an exception in
-PROV-JSON: the writer puts the records into an object, and JavaScript puts such a key first. Python uses sets for attribute values and has
-no fixed order there.
+output, so a change of the order is a change of the output.
+
+The PROV-JSON writer uses the order that its reader sees. It puts the records into one group for each type,
+and then it numbers each record that has no identifier, also when two are equal. In each record, the PROV attributes come before the
+other attributes. Thus a write, a read, and a write give the same bytes. This is true when each container
+declares the prefix of each name before it uses the name, and when no name in the default namespace is empty or holds a
+colon. For example, a bundle that uses a prefix of its document declares that prefix at the second write.
+
+An identifier such as `10` is an exception to the order of insertion: the writer puts the records into an
+object, and JavaScript puts such a key first. Python uses sets for attribute values and has no fixed order
+there.
 
 `PROV_ATTRIBUTES_ORDER` in `constants.ts` gives a fixed order to the formal attributes, because Python
 iterates a set at that place too.
@@ -74,8 +87,19 @@ The registry maps the URI of a type to its class. Each class registers itself wh
 
 ## Numbers
 
-JavaScript has one number type, and PROV-JSON has `xsd:int` and `xsd:double`. The writer uses `xsd:int`
-for a whole number and `xsd:double` for each other number.
+JavaScript has one number type, and XSD has more. `numberForm()` in `literal.ts` gives the one text and the
+one type of a number: `xsd:int`, `xsd:long`, or `xsd:integer` by range for a whole number, and `xsd:double`
+for each other number. `NaN`, `INF`, and `-INF` are the texts of the other values of `xsd:double`. The
+PROV-JSON schema accepts only a string in `$`.
+
+A typed literal becomes a native number only when no information is lost:
+
+- `xsd:int` and `xsd:long`: when a `number` holds each digit. The range is not important, because version
+  0.6.0 wrote `xsd:int` for each whole number.
+- `xsd:integer`: only outside the range of `xsd:long`, because the writer gives the other values another type.
+- `xsd:double`: only when it is not whole, for the same reason.
+
+Each other typed number stays a `Literal` with its text and its type.
 
 ## Date and time
 
@@ -84,12 +108,21 @@ The formatter in `datetime.ts` gives the text of the Python `isoformat()`.
 
 - luxon has a precision of one millisecond. Smaller digits become zero.
 - luxon reads ISO 8601 only.
-- luxon gives a zone to a value without an offset. Python keeps such a value without one.
+- luxon gives a zone to each value. A text without an offset gets a zone object of the library, and the
+  formatter writes no offset for that object. The zone of the machine is never a part of the output.
+- A `Date` has no offset, thus the library writes it in UTC.
+- Two times with an offset are equal when they are the same instant, as in Python.
+- The formatter does not use `toFormat()`, which obeys the calendar and the digits of the settings of luxon.
+- A historic zone can have an offset with seconds, and the text holds only minutes. Such a time is written in UTC.
 
 ## Warnings
 
 Python writes warnings to a logger. The library calls a function that `setWarningHandler()` replaces. The
 default is `console.warn`. A logger dependency is not necessary for this.
+
+The PROV-JSON reader gives a warning for each part of the input that it drops, for example a name with an
+unknown prefix. It does not throw, because a caller can treat an exception as a damaged document and lose
+the rest of it.
 
 ## Serializers
 
@@ -122,7 +155,8 @@ under Node, and does a typecheck of a consumer. CI and each release run it.
 
 ## Dependencies
 
-luxon is the only runtime dependency. A test fails when another one appears.
+luxon is the only runtime dependency. `@types/luxon` is in `dependencies` too, because the published
+declarations import its types. A test fails when another dependency appears.
 
 PROV-XML and PROV-RDF do not exist yet. If you add one, put it behind its own subpath export, and make its
 parser an optional peer dependency. Then the core stays small. The Python tests list the inputs that these

@@ -26,6 +26,21 @@
 export type QNameString = string & { readonly __qname: unique symbol };
 
 /**
+ * Escapes the characters that separate the fields of a `key`, so that two different lists of
+ * fields never give one key. `unified()` deletes records with equal keys, and a value of a
+ * document can contain each character.
+ *
+ * @param field One field of a key.
+ * @returns The field without U+0000 and U+0001; a field without U+0000 to U+0002 is unchanged.
+ */
+export function escapeKeyField(field: string): string {
+  return field.replace(
+    /[\u0000-\u0002]/g,
+    (separator) => `\u0002${separator.charCodeAt(0)}`,
+  );
+}
+
+/**
  * Base class for all identifiers; also represents an `xsd:anyURI` value.
  *
  * Mirrors `Identifier` (`identifier.py:8`). Equality is by `uri` only and
@@ -56,7 +71,7 @@ export class Identifier {
    * `Identifier` never shares a key with a `QualifiedName` of the same URI.
    */
   get key(): string {
-    return `I\u0000${this.uri}`;
+    return `I\u0000${escapeKeyField(this.uri)}`;
   }
 
   /** PROV-N representation of an `xsd:anyURI` (`identifier.py:44-51`). */
@@ -182,6 +197,6 @@ export class Namespace {
 
   /** Canonical key reproducing `Namespace.__hash__ = hash((uri, prefix))` (`identifier.py:179-180`). */
   get key(): string {
-    return `${this.prefix}\u0000${this.uri}`;
+    return `${escapeKeyField(this.prefix)}\u0000${escapeKeyField(this.uri)}`;
   }
 }

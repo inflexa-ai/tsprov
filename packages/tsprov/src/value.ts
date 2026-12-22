@@ -11,14 +11,14 @@
 
 import { DateTime } from "luxon";
 
-import { Identifier, QualifiedName } from "./identifier.js";
+import { escapeKeyField, Identifier, QualifiedName } from "./identifier.js";
 import { Literal } from "./literal.js";
-import { toXsdDateTime } from "./datetime.js";
+import { dateTimeKey } from "./datetime.js";
 
 /**
- * A value that may appear as a PROV attribute. Typed numerics (to distinguish
- * `xsd:int` from `xsd:double`) are expressed as a {@link Literal}; a bare
- * `number` is treated as an `xsd:double` on encode (04 §3.2).
+ * A value that may appear as a PROV attribute. A `number` is an `xsd:int`,
+ * `xsd:long`, or `xsd:integer` when it is whole, and an `xsd:double` otherwise. A
+ * number of another type, for example a whole `xsd:double`, is a {@link Literal}.
  */
 export type AttrValue =
   | string
@@ -46,17 +46,17 @@ export function valueKey(value: AttrValue): string {
     return value.key; // already "L\u0000…"
   }
   if (value instanceof QualifiedName) {
-    return `Q\u0000${value.uri}`;
+    return `Q\u0000${escapeKeyField(value.uri)}`;
   }
   if (value instanceof Identifier) {
     return value.key; // "I\u0000<uri>"
   }
   if (value instanceof DateTime) {
-    return `D\u0000${toXsdDateTime(value)}`;
+    return `D\u0000${dateTimeKey(value)}`;
   }
   switch (typeof value) {
     case "string":
-      return `S\u0000${value}`;
+      return `S\u0000${escapeKeyField(value)}`;
     case "number":
       return `N\u0000${String(value)}`;
     case "boolean":

@@ -47,7 +47,7 @@ Some changes want a proposal — an issue or a design note — and a chance for 
 
 - a new serialization format, or a parser for an existing one;
 - breaking changes to the public API;
-- **any new runtime dependency**, since the core ships with luxon and nothing else on purpose (it has to stay browser-safe and tree-shakeable);
+- **any new runtime dependency**, since the core ships with luxon and its types and nothing else on purpose (it has to stay browser-safe and tree-shakeable);
 - anything touching `equals()` semantics or the canonical `key` form, since value equality is the invariant the whole library rests on.
 
 ## Becoming a maintainer — and an open invitation

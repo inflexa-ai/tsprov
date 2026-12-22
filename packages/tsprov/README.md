@@ -20,7 +20,7 @@ with a fully-typed fluent API, and round-trip them through PROV-JSON and PROV-N.
   deserialize` is `.equals()`-stable).
 - **Fluent, typed authoring.** `doc.entity("ex:report")`, `e.wasGeneratedBy(a).wasAttributedTo(agent)`,
   with the camelCase PROV vocabulary as the primary API.
-- **Dependency-light core.** Only [luxon](https://moment.github.io/luxon/) (datetime fidelity). Browser-
+- **Dependency-light core.** Only [luxon](https://moment.github.io/luxon/) (datetime fidelity) and its types. Browser-
   safe and tree-shakeable.
 - **Dual ESM + CJS** with `.d.ts` declarations — works in Node, Bun, and bundlers. Plus a
   prebuilt classic-script bundle (`dist/browser/tsprov.min.js`, global `tsprov`) for pages
@@ -104,7 +104,8 @@ import { Literal, XSD_INT } from "@inflexa-ai/tsprov";
 doc.entity("ex:dataset", { "ex:rows": new Literal(10_000, XSD_INT) });
 ```
 
-A bare `number` defaults to `xsd:double` on encode; a bare `string` is an `xsd:string`.
+A bare whole `number` is an `xsd:int`, `xsd:long`, or `xsd:integer` by its range, and each other `number`
+is an `xsd:double`. A bare `string` is an `xsd:string`.
 
 ## Graph & lineage
 

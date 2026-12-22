@@ -5,6 +5,60 @@ All notable changes to `tsprov` are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+PROV-JSON output has other bytes than 0.6.0 for the inputs below. If you compare or hash the output, read
+this list. A signature over stored text stays valid when the verifier uses the stored text. This version
+reads the documents of 0.6.0 with the same values, with one exception. 0.6.0 gave a time without an offset
+the zone of the machine: when it stored such a time with an offset, a merge with the same time from this
+version has two values, and `unified()` throws unless you set `formalAttributeConflict`.
+
+- **`$` is always a string**, as the W3C schema of PROV-JSON requires: `{"$":7,"type":"xsd:int"}` becomes
+  `{"$":"7","type":"xsd:int"}`.
+- **A whole number has the type of its range**: 3000000000 has the type `xsd:long`, and not `xsd:int`. A
+  number outside the range of `xsd:long` has the type `xsd:integer`, with each digit and no exponent.
+- **`NaN`, `Infinity`, and `-Infinity`** are `"NaN"`, `"INF"`, and `"-INF"`. Before, each was `null`.
+- **A typed number that a `number` cannot give back stays a `Literal`** with its text and its type, for
+  example `9007199254740993` typed `xsd:long`, `2.0` typed `xsd:double`, and `0x10` typed `xsd:int`. Before,
+  the first lost a digit, the second became an `xsd:int`, and the third became 16.
+- **Anonymous records get their numbers type by type** (`_:id1`, `_:id2`), which is the order that a reader
+  sees. Before, a write, a read, and a write changed the numbers of interleaved types.
+- **Each anonymous record has its own identifier.** Before, equal records were a list below one identifier,
+  which the W3C schema refuses.
+- **The PROV attributes of a record come before its other attributes.**
+- **`unified()` keeps the first of equal anonymous records.** Before, it kept each copy, and the text grew
+  with each merge. `ProvGraph` uses `unified()`, thus equal anonymous relations are one edge.
+- **A time without an offset is written without one**, and a JavaScript `Date` is written in UTC. Before,
+  both got the offset of the machine. A time of day without a date is not a time.
+- **Two times with an offset are equal when they are the same instant**, as in Python. Thus a `Date` that
+  0.6.0 stored in the zone of its machine merges with the same `Date`.
+- **A `DateTime` in a zone whose offset has seconds is written in UTC**, for example a time of the year 1850 in
+  New York: `1850-01-01T00:00:00-04:56` is now `1850-01-01T04:56:02+00:00`. Before, the time moved by the seconds.
+- **A `Literal` made from a number has the XSD text of the number**: `new Literal(Infinity, XSD_FLOAT)` has the
+  value `INF`, and not `Infinity`, and 1e21 has all its digits.
+- **PROV-N changes too for these values**: `2.0` typed `xsd:double` was `"2" %% xsd:float`, and is
+  `"2.0" %% xsd:double`. A literal typed `prov:QUALIFIED_NAME` is a name, `'ex:n'`. Times change as in PROV-JSON.
+- **`ProvActivity.setTime()` converts its values** as the constructor does, and refuses a text that is not a
+  time. Before, it kept each text as it was.
+- **Equality does not depend on the side.** An anonymous record does not equal an identified one, a bundle
+  does not equal a document, and a document does not equal one that has one more bundle.
+- **`@types/luxon` is a dependency**, because the published declarations import it. Before, a consumer in
+  strict mode had to install it.
+
+### Fixed
+
+- Records, attributes, prefixes, and bundles with a name such as `constructor`, `toString`, or `__proto__`
+  are written and read correctly.
+- A `Literal` with an empty language tag is a literal without a tag. Before, its type was the text
+  `undefined`.
+- Two different records never have the same comparison key, also when their values contain control
+  characters. Before, two such anonymous records got one identifier.
+- The calendar, the locale, and the digits in the settings of luxon do not change a time.
+- A `Literal` typed `prov:QUALIFIED_NAME` and the same name are one value.
+- The PROV-JSON reader gives a warning (`setWarningHandler()`) for each part of the input that it drops: a
+  name or a datatype with an unknown prefix, an invalid time, and a value that is not a string, a number, or a
+  boolean. Before, `{"value": 3}` became the text `undefined`.
+
 ### Not yet included
 
 PROV-XML, PROV-RDF, DOT (graph-visualisation) rendering, and the CLI. See `DEVIATIONS.md` for

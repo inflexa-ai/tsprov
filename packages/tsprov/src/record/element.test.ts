@@ -1,8 +1,10 @@
 import { test, expect, describe } from "bun:test";
+import { DateTime } from "luxon";
 
 import { ProvEntity, ProvActivity, ProvAgent } from "./element.js";
 import { type RecordBundle } from "./record.js";
 import { Namespace, QualifiedName } from "../identifier.js";
+import { toXsdDateTime } from "../datetime.js";
 import { ProvElementIdentifierRequired, ProvExceptionInvalidQualifiedName } from "../error.js";
 import {
   PROV_ENTITY,
@@ -60,22 +62,34 @@ describe("element types", () => {
 });
 
 describe("ProvActivity.setTime", () => {
-  test("stores times raw (a string stays verbatim) and replaces", () => {
+  const times = (a: ProvActivity): unknown[] =>
+    [a.getStartTime(), a.getEndTime()].map((time) => (time instanceof DateTime ? toXsdDateTime(time) : time));
+
+  test("replaces a time, and keeps a time without an offset as it is", () => {
     const a = new ProvActivity(bundle, EX.qn("a"));
     a.setTime("2024-01-01T09:00:00");
-    expect(a.getStartTime()).toBe("2024-01-01T09:00:00"); // raw, un-parsed
-    a.setTime("2024-01-01T10:00:00"); // replaces
-    expect(a.getStartTime()).toBe("2024-01-01T10:00:00");
+    expect(times(a)).toEqual(["2024-01-01T09:00:00", undefined]);
+    a.setTime("2024-01-01T10:00:00", "2024-01-01T17:00:00Z");
+    expect(times(a)).toEqual(["2024-01-01T10:00:00", "2024-01-01T17:00:00+00:00"]);
+    a.setTime(undefined, new Date(0));
+    expect(times(a)).toEqual(["2024-01-01T10:00:00", "1970-01-01T00:00:00+00:00"]);
   });
 
-  test("sets start and end independently", () => {
+  test("gives the same value as the constructor", () => {
+    const set = new ProvActivity(bundle, EX.qn("a"));
+    set.setTime("2024-01-01T09:00:00Z");
+    expect(set.equals(new ProvActivity(bundle, EX.qn("a"), [[PROV_ATTR_STARTTIME, "2024-01-01T09:00:00+00:00"]]))).toBe(true);
+  });
+
+  test("refuses a text that is not a time, and keeps the time before it", () => {
     const a = new ProvActivity(bundle, EX.qn("a"));
-    a.setTime("2024-01-01T09:00:00", "2024-01-01T17:00:00");
-    expect(a.getStartTime()).toBe("2024-01-01T09:00:00");
-    expect(a.getEndTime()).toBe("2024-01-01T17:00:00");
+    a.setTime("2024-01-01T09:00:00");
+    expect(() => a.setTime("noon")).toThrow("Invalid value for attribute prov:startTime: noon");
+    expect(() => a.setTime(new Date(NaN))).toThrow("Invalid value for attribute prov:startTime");
+    expect(times(a)).toEqual(["2024-01-01T09:00:00", undefined]);
   });
 
-  test("renders raw times in PROV-N with a - for the missing one", () => {
+  test("renders times in PROV-N with a - for the missing one", () => {
     const a = new ProvActivity(bundle, EX.qn("a"));
     a.setTime("2024-01-01T09:00:00");
     expect(a.getProvN()).toBe("activity(ex:a, 2024-01-01T09:00:00, -)");

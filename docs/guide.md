@@ -274,16 +274,19 @@ includes the prefix. tsprov enforces this exactly.
 ### Literals & typed values
 
 Attribute values can be strings, booleans, numbers, datetimes, qualified names, or explicit
-`Literal`s. Because JavaScript has a single `number` type, wrap a value in a `Literal` to pin its XSD
-datatype:
+`Literal`s. A bare whole `number` is an `xsd:int`, `xsd:long`, or `xsd:integer` by its range, and each
+other `number` is an `xsd:double`. For another datatype, or for an integer that a `number` cannot hold,
+use a `Literal`:
 
 ```ts
-import { Literal, XSD_INT } from "@inflexa-ai/tsprov";
+import { Literal, XSD_DOUBLE, XSD_LONG } from "@inflexa-ai/tsprov";
 
 doc.entity("ex:dataset", {
-  "ex:rows": new Literal(10_000, XSD_INT),   // xsd:int
-  "ex:ratio": 0.42,                          // bare number → xsd:double
-  "ex:public": true,                         // xsd:boolean
+  "ex:rows": 10_000,                                      // bare whole number → xsd:int
+  "ex:ratio": 0.42,                                       // other bare number → xsd:double
+  "ex:score": new Literal("2.0", XSD_DOUBLE),             // a whole xsd:double
+  "ex:serial": new Literal("9007199254740993", XSD_LONG), // more digits than a number holds
+  "ex:public": true,                                      // xsd:boolean
 });
 
 // Duplicate keys (e.g. multiple prov:type) need the ordered pair-array form:
@@ -351,7 +354,8 @@ const auto = read(json);                             // read() probes formats
 
 ```ts
 doc.flattened();   // a new document with every bundle's records lifted to the top level
-doc.unified();     // merge records that share an identifier (within the doc and its bundles)
+doc.unified();     // merge records that share an identifier, and keep one of equal anonymous records
+                   // (within the doc and its bundles)
 target.update(other);             // append another document/bundle's records
 doc.addBundle(someBundle, id);    // attach an existing bundle under an identifier
 ```
@@ -567,10 +571,10 @@ corpus round-trips** (`deserialize → serialize → deserialize` is `.equals()`
 necessarily diverge — because of language differences — the differences are deliberate and recorded in
 [`DEVIATIONS.md`](../DEVIATIONS.md). The notable ones:
 
-- **`int` vs `double`.** JavaScript has one `number` type, so the precise XSD numeric subtype isn't
-  always preserved on programmatic authoring (wrap values in a `Literal` when it matters).
-- **Datetime precision.** luxon resolves to milliseconds (not microseconds), and a naive datetime gets
-  a zone; bare ISO offsets are otherwise preserved exactly.
+- **`int` vs `double`.** JavaScript has one `number` type, so a whole `number` is an integer. A typed
+  value that a `number` cannot give back, such as `2.0` typed `xsd:double`, stays a `Literal`.
+- **Datetime precision.** luxon resolves to milliseconds (not microseconds). The offset of a text is
+  preserved, and a text without an offset is written without one.
 - **Determinism.** Attribute storage is insertion-ordered (Python uses unordered `set`s), so tsprov's
   output is *more* deterministic — harmless, since PROV equality is order-independent.
 - **Warnings & the builder vocabulary** are adapted to TS idioms (a `setWarningHandler` callback;

@@ -9,11 +9,11 @@
       "name": "@inflexa-ai/tsprov",
       "version": "0.6.0",
       "dependencies": {
+        "@types/luxon": "^3.7.1",
         "luxon": "^3.7.2",
       },
       "devDependencies": {
         "@types/bun": "latest",
-        "@types/luxon": "^3.7.1",
         "typescript": "^5 || ^6",
       },
     },

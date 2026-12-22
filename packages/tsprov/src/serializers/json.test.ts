@@ -119,6 +119,11 @@ function readFixture(file: string): string {
   return JSON.stringify(JSON.parse(readFileSync(join(FIXTURES_DIR, file), "utf8")));
 }
 
+/** Gives each number of a fixture the form of the writer. The fixtures hold the form of 0.6.0, a JSON number. */
+function numbersAsText(json: string): string {
+  return json.replace(/"\$":(-?\d+(?:\.\d+)?)/g, '"$$":"$1"');
+}
+
 /** Numbers the blank identifiers in order of appearance, as the writer does for one container. */
 function renumberBlankIds(json: string): string {
   const seen = new Map<string, string>();
@@ -131,15 +136,20 @@ function renumberBlankIds(json: string): string {
 
 describe("PROV-JSON output bytes", () => {
   for (const file of ["every-record.json", "edge-cases.json"]) {
-    test(`a read and a write keep ${file}`, () => {
+    test(`a read and a write keep ${file}, with each number as text and one identifier for each blank record`, () => {
       const text = readFixture(file);
-      expect(ProvDocument.deserialize(text, "json").serialize("json")).toBe(text);
+      const expected = numbersAsText(text).replace(
+        '"_:id1":[{"prov:activity":"ex:a"},{"prov:activity":"ex:a"}]',
+        '"_:id1":{"prov:activity":"ex:a"},"_:id2":{"prov:activity":"ex:a"}',
+      );
+      expect(ProvDocument.deserialize(text, "json").serialize("json")).toBe(expected);
+      expect(ProvDocument.deserialize(expected, "json").serialize("json")).toBe(expected);
     });
   }
 
   test("unified() merges the records of one identifier and keeps each order", () => {
     const text = readFixture("every-record.json");
-    const expected = JSON.parse(text);
+    const expected = JSON.parse(numbersAsText(text));
     expected.entity["ex:data"] = { "ex:part": ["second", "first"] };
     // A unified bundle also registers the prefix of its own identifier.
     expected.bundle["ex:zz"].prefix.ex = "http://example.org/";
@@ -154,10 +164,11 @@ describe("PROV-JSON output bytes", () => {
   ] as const) {
     test(`large real document: ${file}`, () => {
       const text = readFixture(file);
+      const expected = renumberBlankIds(numbersAsText(text));
       const doc = ProvDocument.deserialize(text, "json");
       expect(doc.getRecords()).toHaveLength(records);
-      expect(doc.serialize("json")).toBe(renumberBlankIds(text));
-      expect(doc.unified().serialize("json")).toBe(renumberBlankIds(text));
+      expect(doc.serialize("json")).toBe(expected);
+      expect(doc.unified().serialize("json")).toBe(expected);
     });
   }
 });

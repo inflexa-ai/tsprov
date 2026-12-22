@@ -5,17 +5,16 @@
 //   - `addAttributes` enforces the single-valued-formal rule (model.py:505-524),
 //     including the "non-comparable second value counts as different" branch
 //     (model.py:514-516) — here a `valueKey` mismatch.
-//   - `equals`/`key` reproduce `__eq__`/`__hash__` (model.py:528-536, :297),
-//     including the asymmetric blank-id rule (compare ids only when *this* has one).
+//   - `equals`/`key` are one comparison, on the inputs of `__hash__` (model.py:297).
 //
-// Bundle seam: Python resolves attribute-name strings via the bundle's
+// The bundle as a resolver: Python resolves attribute-name strings via the bundle's
 // `NamespaceManager`. `ProvRecord` depends only on the minimal `RecordBundle`
 // resolver interface below — decoupling the record layer from the full bundle —
 // which `ProvBundle` implements.
 
 import { DateTime } from "luxon";
 
-import { Identifier, QualifiedName } from "../identifier.js";
+import { escapeKeyField, Identifier, QualifiedName } from "../identifier.js";
 import { type AttrValue, valueKey } from "../value.js";
 import { Literal, parseXsdTypes } from "../literal.js";
 import { parseXsdDateTime, ensureDateTime, toXsdDateTime } from "../datetime.js";
@@ -32,6 +31,7 @@ import {
   PROV_ATTRIBUTE_LITERALS,
   PROV_ATTRIBUTES,
   PROV_N_MAP,
+  PROV_QUALIFIEDNAME,
 } from "../constants.js";
 // Type-only: lets `isElement`/`isRelation` narrow at the call site. Erased at
 // compile time (`import type`), so it adds no runtime edge to the element/relation
@@ -93,17 +93,29 @@ export interface RecordBundle {
   mandatoryValidQname(name: QualifiedNameCandidate): QualifiedName;
 }
 
-/** Set equality over canonical strings. */
-function setEqual(a: Set<string>, b: Set<string>): boolean {
-  if (a.size !== b.size) {
-    return false;
+/**
+ * Converts a value of a time attribute (`prov:time`, `prov:startTime`, `prov:endTime`).
+ *
+ * @param attr  The attribute, for the message.
+ * @param value The value of the caller.
+ * @returns The time.
+ * @throws {ProvException} When the value is not a time.
+ */
+// `unknown`: `addAttributes` passes a value of each kind, and this function narrows it.
+export function timeValue(attr: QualifiedName, value: unknown): DateTime {
+  const time =
+    typeof value === "string"
+      ? parseXsdDateTime(value)
+      : value instanceof DateTime || value instanceof Date
+        ? ensureDateTime(value)
+        : null;
+  if (time === null || !time.isValid) {
+    throw new ProvException(
+      `Invalid value for attribute ${attr}: ${String(value)}. ` +
+        `Expected a datetime object or a string that can be parsed as a datetime.`,
+    );
   }
-  for (const x of a) {
-    if (!b.has(x)) {
-      return false;
-    }
-  }
-  return true;
+  return time;
 }
 
 /** Normalizes any {@link ProvAttributes} shape to an ordered list of `(key, value)` pairs. */
@@ -280,9 +292,13 @@ export abstract class ProvRecord {
       return this._bundle.validQualifiedName(literal);
     }
     if (literal instanceof Literal && literal.hasNoLangtag()) {
-      const converted: AttrValue | null = literal.datatype
-        ? parseXsdTypes(literal.value, literal.datatype)
-        : this.autoLiteralConversion(literal.value);
+      // The PROV-JSON reader gives a name for `prov:QUALIFIED_NAME`, so the literal and the
+      // name are one value here too.
+      const converted: AttrValue | null = !literal.datatype
+        ? this.autoLiteralConversion(literal.value)
+        : literal.datatype.equals(PROV_QUALIFIEDNAME)
+          ? this._bundle.validQualifiedName(literal.value)
+          : parseXsdTypes(literal.value, literal.datatype);
       if (converted !== null && converted !== undefined) {
         return converted;
       }
@@ -347,21 +363,7 @@ export abstract class ProvRecord {
           candidate as QualifiedNameCandidate,
         );
       } else if (PROV_ATTRIBUTE_LITERALS.has(attr.uri)) {
-        // Expecting a datetime (object or parseable string).
-        value =
-          typeof original === "string"
-            ? parseXsdDateTime(original)
-            : original instanceof DateTime
-              ? original
-              : original instanceof Date
-                ? ensureDateTime(original)
-                : null;
-        if (!(value instanceof DateTime)) {
-          throw new ProvException(
-            `Invalid value for attribute ${attr}: ${String(original)}. ` +
-              `Expected a datetime object or a string that can be parsed as a datetime.`,
-          );
-        }
+        value = timeValue(attr, original);
       } else {
         value = this.autoLiteralConversion(original);
       }
@@ -416,15 +418,6 @@ export abstract class ProvRecord {
     }
   }
 
-  /** The set of canonical `name∥value` keys — the multiset of `(name, value)` pairs. */
-  private attributeKeySet(): Set<string> {
-    const keys = new Set<string>();
-    for (const [name, value] of this.attrs.pairs()) {
-      keys.add(`${name.uri}\u0000${valueKey(value)}`);
-    }
-    return keys;
-  }
-
   /**
    * Returns an independent copy of this record, dispatched through the registry
    * (`model.py:300`). Requires the concrete class to be registered (it is, once
@@ -442,30 +435,27 @@ export abstract class ProvRecord {
     return new ctor(this._bundle, this.identifier, this.attributes);
   }
 
-  /** Value equality (`model.py:528`): same type, ids equal *when this has one*, equal attribute multisets. */
+  /**
+   * Value equality: equal {@link key}s, thus the same type, identifier, and set of attributes.
+   * Python ignores the identifier of `other` when this record has none (`model.py:533`), so the
+   * answer depends on the side there (DEVIATIONS D27).
+   */
   equals(other: unknown): boolean {
-    if (!(other instanceof ProvRecord)) {
-      return false;
-    }
-    if (!this.getType().equals(other.getType())) {
-      return false;
-    }
-    // Asymmetric blank-id rule: only compare ids when THIS has one (model.py:533).
-    if (this.identifier !== null) {
-      if (
-        other.identifier === null ||
-        !this.identifier.equals(other.identifier)
-      ) {
-        return false;
-      }
-    }
-    return setEqual(this.attributeKeySet(), other.attributeKeySet());
+    return other instanceof ProvRecord && other.key === this.key;
   }
 
-  /** Canonical key reproducing `hash((type, identifier, frozenset(attributes)))` (`model.py:297`). */
+  /**
+   * Canonical key reproducing `hash((type, identifier, frozenset(attributes)))` (`model.py:297`).
+   * Different records have different keys: each field is escaped, U+0000 separates the fields,
+   * and U+0001 the attributes.
+   */
   get key(): string {
-    const attrKeys = [...this.attributeKeySet()].sort().join("\u0001");
-    return `${this.getType().uri}\u0000${this.identifier?.uri ?? ""}\u0000${attrKeys}`;
+    const attributes = this.attrs
+      .pairs()
+      .map(([name, value]) => `${escapeKeyField(name.uri)}\u0000${valueKey(value)}`)
+      .sort()
+      .join("\u0001");
+    return `${escapeKeyField(this.getType().uri)}\u0000${escapeKeyField(this.identifier?.uri ?? "")}\u0000${attributes}`;
   }
 
   /** PROV-N representation of the record (`model.py:541`). */
