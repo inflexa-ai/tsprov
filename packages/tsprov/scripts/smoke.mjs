@@ -123,9 +123,13 @@ const GRAPH_TYPES = [
   "WalkDirection",
 ];
 
+// The TypeScript versions of the consumers. The library builds with the first one.
+const CONSUMER_COMPILERS = ["typescript", "typescript-6", "typescript-5"];
+
 /**
- * Typechecks a consumer of each entry point through `import` and through `require`.
- * `skipLibCheck: false` makes `tsc` examine the shipped declarations too.
+ * Typechecks a consumer of each entry point through `import` and through `require`, with
+ * each compiler. `skipLibCheck: false` makes `tsc` examine the shipped declarations too, and
+ * `lib` has no DOM, because a consumer can have none.
  */
 function typecheckSmoke(consumer) {
   const source = `
@@ -145,12 +149,15 @@ export const wrong: number = doc.serialize("json");
 `;
   writeFileSync(join(consumer, "consumer.mts"), source);
   writeFileSync(join(consumer, "consumer.cts"), source);
-  const tsc = join(packageDir, "node_modules", "typescript", "bin", "tsc");
   const flags = ["--noEmit", "--strict", "--skipLibCheck", "false", "--target", "ESNext", "--lib", "ESNext"];
-  for (const [module, resolution] of [["nodenext", "nodenext"], ["preserve", "bundler"]]) {
-    const args = [...flags, "--module", module, "--moduleResolution", resolution, "consumer.mts", "consumer.cts"];
-    run(process.execPath, [tsc, ...args], consumer);
-    console.log(`  ok  tsc  --moduleResolution ${resolution}  (import + require)`);
+  for (const compiler of CONSUMER_COMPILERS) {
+    const root = join(packageDir, "node_modules", compiler);
+    const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    for (const [module, resolution] of [["nodenext", "nodenext"], ["preserve", "bundler"]]) {
+      const args = [...flags, "--module", module, "--moduleResolution", resolution, "consumer.mts", "consumer.cts"];
+      run(process.execPath, [join(root, "bin", "tsc"), ...args], consumer);
+      console.log(`  ok  tsc ${version}  --moduleResolution ${resolution}  (import + require)`);
+    }
   }
 }
 
