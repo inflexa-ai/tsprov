@@ -41,6 +41,25 @@ export function escapeKeyField(field: string): string {
 }
 
 /**
+ * Writes a qualified name for one place in PROV-N text. The writer of a document passes one that
+ * knows the declarations in scope; without it, a name keeps its own prefix.
+ */
+export type NameSpelling = (name: QualifiedName) => string;
+
+/**
+ * Quotes a string for PROV-N, with triple quotes when it has a line feed. A carriage return is
+ * escaped in both forms: a short string cannot hold it, and in a long string a tool that
+ * normalizes line ends would change the value.
+ *
+ * @param value The raw string value.
+ * @returns The quoted and escaped form.
+ */
+export function quoteProvnString(value: string): string {
+  const escaped = value.replace(/[\\"]/g, "\\$&").replace(/\r/g, "\\r");
+  return escaped.includes("\n") ? `"""${escaped}"""` : `"${escaped}"`;
+}
+
+/**
  * Base class for all identifiers; also represents an `xsd:anyURI` value.
  *
  * Mirrors `Identifier` (`identifier.py:8`). Equality is by `uri` only and
@@ -74,9 +93,9 @@ export class Identifier {
     return `I\u0000${escapeKeyField(this.uri)}`;
   }
 
-  /** PROV-N representation of an `xsd:anyURI` (`identifier.py:44-51`). */
-  provnRepresentation(): string {
-    return `"${this.uri}" %% xsd:anyURI`;
+  /** PROV-N representation of an `xsd:anyURI` (`identifier.py:44-51`). Only a name uses `_spell`. */
+  provnRepresentation(_spell?: NameSpelling): string {
+    return `${quoteProvnString(this.uri)} %% xsd:anyURI`;
   }
 }
 
@@ -125,9 +144,19 @@ export class QualifiedName extends Identifier {
     return this.uri;
   }
 
-  /** PROV-N representation of a qualified name (`identifier.py:102-104`). */
-  override provnRepresentation(): string {
-    return `'${this._display}'`;
+  /**
+   * The `prefix:localpart` form with the PROV-N escapes, for the places where the grammar takes a
+   * bare name (prov 3.3.1 `provn_bare_representation`). `-` and `.` need an escape only at the
+   * start, and `.` also at the end. The result does not depend on the declarations in scope.
+   */
+  provnBareRepresentation(): string {
+    const local = this.localpart.replace(/^[-.]|\.$|[='(),:;[\]]/g, "\\$&");
+    return this.namespace.prefix ? `${this.namespace.prefix}:${local}` : local;
+  }
+
+  /** PROV-N representation of a qualified name as a value (`identifier.py:102-104`). */
+  override provnRepresentation(spell?: NameSpelling): string {
+    return `'${spell ? spell(this) : this.provnBareRepresentation()}'`;
   }
 }
 

@@ -137,7 +137,13 @@ Two rules of PROV-JSON are easy to break:
 - A second record with the same identifier changes the object into a list.
 - A membership with a list of entities becomes one membership for each entity.
 
-PROV-N is text that a test compares byte for byte, and `formatFloatG` copies the `%g` format of C for that.
+PROV-N has no reader here, thus Python `prov` 3.3.1 is the judge: a reader must get the values and the
+datatypes of the document. `scripts/provn-oracle/` holds the text and what Python read from it, and a test
+compares the text byte for byte.
+
+`ProvNScope` owns the spelling of each name and the declarations of the header. Escapes alone are not
+sufficient: PROV-N does not declare `xsi`, a name that starts with `//` is a comment, and a bundle can bind
+a prefix again. The writer throws for a value that PROV-N cannot hold.
 
 ## Graph
 

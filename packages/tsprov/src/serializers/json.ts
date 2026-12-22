@@ -21,7 +21,7 @@ import { Identifier, Namespace, QualifiedName } from "../identifier.js";
 import { Literal, numberForm } from "../literal.js";
 import { toXsdDateTime, parseXsdDateTime } from "../datetime.js";
 import { ProvDocument } from "../document.js";
-import type { ProvBundle } from "../bundle.js";
+import { ProvBundle } from "../bundle.js";
 import type { ProvRecord } from "../record/record.js";
 import type { AttrValue } from "../value.js";
 import { ProvError, warn } from "../error.js";
@@ -62,11 +62,88 @@ export class ProvJSONException extends ProvError {
 /** Encodes a document to the PROV-JSON object shape (`provjson.py:126`). */
 function encodeJsonDocument(document: ProvDocument): Json {
   const container = encodeJsonContainer(document);
+  const documentReader = new ProvDocument();
+  const documentPrefixes = container["prefix"] ?? newNameMap();
+  decodeJsonPrefixes(documentPrefixes, documentReader);
+  const firstFree = new Map<string, number>();
   for (const bundle of document.bundles) {
-    const bundleJson = encodeJsonContainer(bundle);
-    (container["bundle"] ??= newNameMap())[String(bundle.identifier)] = bundleJson;
+    const bundles = (container["bundle"] ??= newNameMap());
+    const { prefix = newNameMap(), ...records } = encodeJsonContainer(bundle);
+    // `!`: a document only holds bundles with an identifier (`ProvDocument._attachBundle`).
+    const key = encodeBundleKey(
+      bundle.identifier!,
+      prefix,
+      documentReader,
+      documentPrefixes,
+      firstFree,
+      (text) => Object.hasOwn(bundles, text),
+    );
+    bundles[key.text] =
+      Object.keys(key.prefixes).length > 0 ? { prefix: key.prefixes, ...records } : records;
   }
   return container;
+}
+
+/**
+ * Spells the identifier of a bundle so that a reader gets the same IRI. A reader resolves it in
+ * the scope of the bundle, which can bind the prefix to another IRI. The full IRI is not a safe
+ * key: a prefix that equals its scheme captures it.
+ *
+ * @param identifier       The identifier.
+ * @param prefixes         The prefixes that the text of the bundle declares.
+ * @param documentReader   A document that a reader makes from `documentPrefixes`.
+ * @param documentPrefixes The prefixes that the text of the document declares.
+ * @param firstFree        For each local part, the number below which each `nsN` is in use. It keeps
+ *   the search linear when many bundles have the same local part.
+ * @param isTaken          Whether another bundle has this key.
+ * @returns The key, and the prefixes that the bundle must declare for it.
+ */
+function encodeBundleKey(
+  identifier: QualifiedName,
+  prefixes: Record<string, string>,
+  documentReader: ProvDocument,
+  documentPrefixes: Record<string, string>,
+  firstFree: Map<string, number>,
+  isTaken: (text: string) => boolean,
+): { text: string; prefixes: Record<string, string> } {
+  // The live namespaces of the bundle also know prefixes that are not in the text, so the
+  // question goes to what a reader makes from the text.
+  const reader = new ProvBundle(null, null, null, documentReader);
+  decodeJsonPrefixes(prefixes, reader);
+  const { uri } = identifier.namespace;
+  const declared = Object.keys(prefixes).filter(
+    (prefix) => prefix !== "default" && prefixes[prefix] === uri,
+  );
+  for (const text of [
+    String(identifier),
+    ...declared.map((prefix) => `${prefix}:${identifier.localpart}`),
+  ]) {
+    if (!isTaken(text) && reader.validQualifiedName(text)?.uri === identifier.uri) {
+      return { text, prefixes };
+    }
+  }
+
+  const local = identifier.localpart;
+  const isUsed = (n: number): boolean =>
+    Object.hasOwn(documentPrefixes, `ns${n}`) || isTaken(`ns${n}:${local}`);
+  let count = firstFree.get(local) ?? 1;
+  while (isUsed(count)) {
+    count += 1;
+  }
+  firstFree.set(local, count);
+  while (Object.hasOwn(prefixes, `ns${count}`) || isUsed(count)) {
+    count += 1;
+  }
+  // The default namespace stays last, where `encodeJsonContainer` puts it.
+  const { default: defaultUri, ...named } = prefixes;
+  return {
+    text: `ns${count}:${local}`,
+    prefixes: {
+      ...named,
+      [`ns${count}`]: uri,
+      ...(defaultUri === undefined ? {} : { default: defaultUri }),
+    },
+  };
 }
 
 /** Encodes one container (document-level or a bundle) (`provjson.py:135`). */
@@ -183,22 +260,23 @@ function literalJsonRepresentation(literal: Literal): Json {
 /** Decodes a PROV-JSON object into the given document (`provjson.py:194`). */
 function decodeJsonDocument(content: Json, document: ProvDocument): void {
   // Copy without mutating the parsed input (Python `del content["bundle"]`).
-  const { bundle: bundles, ...containerContent } = content;
-  decodeJsonContainer(containerContent, document);
+  const { bundle: bundles, prefix: documentPrefixes, ...documentRecords } = content;
+  decodeJsonPrefixes(documentPrefixes, document);
+  decodeJsonRecords(documentRecords, document);
   if (bundles) {
     for (const bundleId of Object.keys(bundles)) {
-      // `document.bundle()` creates + registers a fresh child under this
-      // document as parent — the decode builds records into it directly, rather
-      // than grafting a standalone bundle via `addBundle`.
-      const child = document.bundle(bundleId);
-      decodeJsonContainer(bundles[bundleId], child);
+      const { prefix, ...records } = bundles[bundleId];
+      const child = new ProvBundle(null, null, null, document);
+      decodeJsonPrefixes(prefix, child);
+      // The declarations of the bundle apply to its own identifier.
+      document._attachBundle(child, child.mandatoryValidQname(bundleId));
+      decodeJsonRecords(records, child);
     }
   }
 }
 
-/** Decodes one container's prefixes and records into `bundle` (`provjson.py:208`). */
-function decodeJsonContainer(jc: Json, bundle: ProvBundle): void {
-  const { prefix: prefixes, ...records } = jc;
+/** Declares the prefixes of one container in `bundle` (`provjson.py:208`). */
+function decodeJsonPrefixes(prefixes: Json, bundle: ProvBundle): void {
   if (prefixes) {
     for (const [prefix, uri] of Object.entries(prefixes)) {
       if (prefix !== "default") {
@@ -208,7 +286,10 @@ function decodeJsonContainer(jc: Json, bundle: ProvBundle): void {
       }
     }
   }
+}
 
+/** Decodes the records of one container into `bundle` (`provjson.py:208`). */
+function decodeJsonRecords(records: Json, bundle: ProvBundle): void {
   for (const recTypeStr of Object.keys(records)) {
     const recType = PROV_RECORD_IDS_MAP.get(recTypeStr);
     if (recType === undefined) {

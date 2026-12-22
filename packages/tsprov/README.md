@@ -77,8 +77,8 @@ import { read } from "@inflexa-ai/tsprov";
 const back = read(json);
 ```
 
-PROV-JSON supports both `serialize` and `deserialize`. PROV-N is serialize-only (matching the
-reference library — there is no standard PROV-N parser).
+PROV-JSON supports both `serialize` and `deserialize`. PROV-N is serialize-only:
+tsprov has no PROV-N parser. Python `prov` 3.3.1 reads the PROV-N text that tsprov writes.
 
 ## Bundles
 

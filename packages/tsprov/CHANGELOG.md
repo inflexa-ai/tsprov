@@ -44,6 +44,18 @@ version has two values, and `unified()` throws unless you set `formalAttributeCo
   does not equal a document, and a document does not equal one that has one more bundle.
 - **`@types/luxon` is a dependency**, because the published declarations import it. Before, a consumer in
   strict mode had to install it.
+- **PROV-N text keeps each value and its datatype.** Python `prov` 3.3.1 reads the output for the
+  conformance corpus and for generated values, and gets equal values. `DEVIATIONS.md` (D5, D22 to D24, and D26)
+  lists the differences that stay. ([#27](https://github.com/inflexa-ai/tsprov/issues/27))
+  - A number keeps each digit. An integer is bare, or has `xsd:long` or `xsd:integer`. Each other
+    number is `xsd:double`. Before, `1234567890` was `"1.23457e+09" %% xsd:float`.
+  - A boolean is `true` or `false`, not `1` or `0`.
+  - A backslash, a double quote, and a carriage return are escaped in strings and IRIs. The special
+    characters of a name are escaped.
+  - Each name has a declaration that gives its IRI. If the usual prefix is not possible, the writer
+    declares a fresh prefix `nsN`.
+- `getProvN()` and `serialize("provn")` throw `ProvException` for a value that PROV-N cannot hold.
+  Examples are an IRI with a space and a malformed language tag. Before, the text did not parse.
 
 ### Fixed
 
@@ -58,6 +70,10 @@ version has two values, and `unified()` throws unless you set `formalAttributeCo
 - The PROV-JSON reader gives a warning (`setWarningHandler()`) for each part of the input that it drops: a
   name or a datatype with an unknown prefix, an invalid time, and a value that is not a string, a number, or a
   boolean. Before, `{"value": 3}` became the text `undefined`.
+- A full IRI compacts to the correct name when it contains the namespace IRI more than one time.
+  `http://ex/r?u=http://ex/a` was `http://ex/r?u=a`. This changes PROV-JSON for such a name.
+- The PROV-JSON reader resolves a bundle identifier with the prefixes of the bundle. If the prefix
+  gives another IRI there, the writer declares a fresh prefix in the bundle.
 
 ### Not yet included
 

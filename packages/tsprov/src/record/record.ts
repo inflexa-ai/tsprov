@@ -14,11 +14,16 @@
 
 import { DateTime } from "luxon";
 
-import { escapeKeyField, Identifier, QualifiedName } from "../identifier.js";
+import {
+  escapeKeyField,
+  Identifier,
+  type NameSpelling,
+  QualifiedName,
+} from "../identifier.js";
 import { type AttrValue, valueKey } from "../value.js";
 import { Literal, parseXsdTypes } from "../literal.js";
-import { parseXsdDateTime, ensureDateTime, toXsdDateTime } from "../datetime.js";
-import { encodingProvnValue } from "../format.js";
+import { parseXsdDateTime, ensureDateTime } from "../datetime.js";
+import { encodingProvnValue, provnTime } from "../format.js";
 import { ProvException } from "../error.js";
 import { AttributeStore } from "./attributes.js";
 import { getRecordClass } from "./registry.js";
@@ -146,13 +151,6 @@ export function normalizeAttributes(
     }
   }
   return out;
-}
-
-/** True for values carrying a `provnRepresentation()` (Literal/QName/Identifier). */
-function hasProvnRepresentation(
-  value: AttrValue,
-): value is Literal | Identifier {
-  return value instanceof Literal || value instanceof Identifier;
 }
 
 /** Base class for all PROV records (elements and relations). Mirrors `ProvRecord` (`model.py:269`). */
@@ -458,12 +456,20 @@ export abstract class ProvRecord {
     return `${escapeKeyField(this.getType().uri)}\u0000${escapeKeyField(this.identifier?.uri ?? "")}\u0000${attributes}`;
   }
 
-  /** PROV-N representation of the record (`model.py:541`). */
-  getProvN(): string {
+  /**
+   * PROV-N representation of the record (`model.py:541`). Alone, a record does not know which
+   * prefixes a reader will have, so this never throws; `ProvBundle.getProvN` gives `spell`, and
+   * refuses what PROV-N cannot hold.
+   *
+   * @param spell How to write the names of the record; by default with their own prefixes.
+   */
+  getProvN(
+    spell: NameSpelling = (name) => name.provnBareRepresentation(),
+  ): string {
     const items: string[] = [];
     let relationId = "";
     if (this.identifier !== null) {
-      const id = String(this.identifier);
+      const id = spell(this.identifier);
       if (this.isElement()) {
         items.push(id);
       } else {
@@ -476,8 +482,10 @@ export abstract class ProvRecord {
       const value = this.attrs.has(attr) ? this.attrs.first(attr) : undefined;
       if (value === undefined) {
         items.push("-");
-      } else if (value instanceof DateTime || value instanceof Date) {
-        items.push(toXsdDateTime(value));
+      } else if (value instanceof QualifiedName) {
+        items.push(spell(value));
+      } else if (value instanceof DateTime) {
+        items.push(provnTime(value));
       } else {
         items.push(String(value));
       }
@@ -491,10 +499,7 @@ export abstract class ProvRecord {
         continue;
       }
       for (const value of this.attrs.get(attr)) {
-        const repr = hasProvnRepresentation(value)
-          ? value.provnRepresentation()
-          : encodingProvnValue(value);
-        extra.push(`${String(attr)}=${repr}`);
+        extra.push(`${spell(attr)}=${encodingProvnValue(value, spell)}`);
       }
     }
     if (extra.length > 0) {

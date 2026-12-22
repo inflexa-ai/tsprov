@@ -1,101 +1,85 @@
 import { test, expect, describe } from "bun:test";
+import { DateTime, FixedOffsetZone } from "luxon";
 
-import {
-  formatFloatG,
-  quoteMaybeMultiline,
-  encodingProvnValue,
-} from "./format.js";
-import { Namespace, Identifier } from "./identifier.js";
+import { encodingProvnValue, provnTime } from "./format.js";
+import { Namespace, Identifier, quoteProvnString } from "./identifier.js";
 import { Literal } from "./literal.js";
 import { parseXsdDateTime } from "./datetime.js";
-import { XSD_STRING } from "./constants.js";
+import { XSD_INTEGER } from "./constants.js";
 
 const EX = new Namespace("ex", "http://example.org/");
 
-describe("formatFloatG (C %g)", () => {
-  // Every expected value is the actual output of Python `'%g' % x` from the
-  // reference interpreter.
+describe("quoteProvnString", () => {
   test.each([
-    [0.0, "0"],
-    [1.0, "1"],
-    [2.0, "2"],
-    [1.5, "1.5"],
-    [0.1, "0.1"],
-    [0.5, "0.5"],
-    [-2.5, "-2.5"],
-    [100000.0, "100000"],
-    [1000000.0, "1e+06"],
-    [10000000.0, "1e+07"],
-    [0.0001, "0.0001"],
-    [1e-5, "1e-05"],
-    [1e-6, "1e-06"],
-    [123456.0, "123456"],
-    [1234567.0, "1.23457e+06"],
-    [3.14159265, "3.14159"],
-    [123.456789, "123.457"],
-    [1e20, "1e+20"],
-    [1e-20, "1e-20"],
-    [0.6666666666666666, "0.666667"],
-    [0.000123456, "0.000123456"],
-    [1234567890.0, "1.23457e+09"],
-  ])("%g of %p is %p", (input, expected) => {
-    expect(formatFloatG(input)).toBe(expected);
-  });
-
-  test("special values match Python", () => {
-    expect(formatFloatG(Infinity)).toBe("inf");
-    expect(formatFloatG(-Infinity)).toBe("-inf");
-    expect(formatFloatG(NaN)).toBe("nan");
-    expect(formatFloatG(-0)).toBe("-0");
-  });
-});
-
-describe("quoteMaybeMultiline", () => {
-  test("single-line values get double quotes", () => {
-    expect(quoteMaybeMultiline("a place")).toBe('"a place"');
-  });
-
-  test("multi-line values get triple quotes", () => {
-    expect(quoteMaybeMultiline("line1\nline2")).toBe('"""line1\nline2"""');
-  });
-
-  test("embedded double quotes are escaped", () => {
-    expect(quoteMaybeMultiline('say "hi"')).toBe('"say \\"hi\\""');
+    ["a place", '"a place"'],
+    ["", '""'],
+    ["line1\nline2", '"""line1\nline2"""'],
+    ['say "hi"', '"say \\"hi\\""'],
+    ["C:\\new\\table.csv", '"C:\\\\new\\\\table.csv"'],
+    ["ends with \\", '"ends with \\\\"'],
+    ["a\rb", '"a\\rb"'],
+    ["a\r\nb", '"""a\\r\nb"""'],
+    ['line1\nends with "', '"""line1\nends with \\""""'],
+  ])("%j is written %s", (value, expected) => {
+    expect(quoteProvnString(value)).toBe(expected);
   });
 });
 
 describe("encodingProvnValue", () => {
-  test("strings are quoted with no datatype suffix", () => {
+  test.each([
+    [0, "0"],
+    [-0, "0"],
+    [-7, "-7"],
+    [2147483647, "2147483647"],
+    [-2147483648, "-2147483648"],
+    [2147483648, '"2147483648" %% xsd:long'],
+    [-2147483649, '"-2147483649" %% xsd:long'],
+    [1234567890123, '"1234567890123" %% xsd:long'],
+    [-(2 ** 63), '"-9223372036854775808" %% xsd:long'],
+    [2 ** 63, '"9223372036854775808" %% xsd:integer'],
+    [1e21, '"1000000000000000000000" %% xsd:integer'],
+    [0.1, '"0.1" %% xsd:double'],
+    [3.141592653589793, '"3.141592653589793" %% xsd:double'],
+    [1e-7, '"1e-7" %% xsd:double'],
+    [NaN, '"NaN" %% xsd:double'],
+    [Infinity, '"INF" %% xsd:double'],
+    [-Infinity, '"-INF" %% xsd:double'],
+    [true, '"true" %% xsd:boolean'],
+    [false, '"false" %% xsd:boolean'],
+  ])("%p is written %s", (value, expected) => {
+    expect(encodingProvnValue(value)).toBe(expected);
+  });
+
+  test("a string is quoted with no datatype", () => {
     expect(encodingProvnValue("hello")).toBe('"hello"');
   });
 
-  test("numbers encode as xsd:float via %g", () => {
-    expect(encodingProvnValue(2.0)).toBe('"2" %% xsd:float');
-    expect(encodingProvnValue(1234567.0)).toBe('"1.23457e+06" %% xsd:float');
-  });
-
-  test("booleans encode as 1/0 xsd:boolean", () => {
-    expect(encodingProvnValue(true)).toBe('"1" %% xsd:boolean');
-    expect(encodingProvnValue(false)).toBe('"0" %% xsd:boolean');
-  });
-
-  test("datetimes encode with an xsd:dateTime suffix", () => {
+  test("a time has the xsd:dateTime datatype", () => {
     expect(
       encodingProvnValue(parseXsdDateTime("2024-01-01T00:00:00+00:00")!),
     ).toBe('"2024-01-01T00:00:00+00:00" %% xsd:dateTime');
   });
 
-  test("a QName renders as its prefixed name (unquoted)", () => {
-    expect(encodingProvnValue(EX.qn("Entity"))).toBe("ex:Entity");
-  });
-
-  test("a Literal renders as its PROV-N form", () => {
-    expect(encodingProvnValue(new Literal("a", XSD_STRING))).toBe(
-      '"a" %% xsd:string',
+  test("a name, an IRI, and a literal use their PROV-N form", () => {
+    expect(encodingProvnValue(EX.qn("a=b"))).toBe("'ex:a\\=b'");
+    expect(encodingProvnValue(new Identifier('http://x/"\\'))).toBe(
+      '"http://x/\\"\\\\" %% xsd:anyURI',
+    );
+    expect(encodingProvnValue(new Literal("7", XSD_INTEGER))).toBe(
+      '"7" %% xsd:integer',
     );
   });
+});
 
-  test("an Identifier renders as its bare URI", () => {
-    expect(encodingProvnValue(new Identifier("http://x/1"))).toBe("http://x/1");
+describe("provnTime", () => {
+  test.each([
+    [900, "2023-12-31T09:00:00+00:00"],
+    [19.5, "2023-12-31T23:40:30+00:00"],
+    [840, "2024-01-01T00:00:00+14:00"],
+  ])("an offset of %p minutes", (offset, expected) => {
+    const time = DateTime.fromISO("2024-01-01T00:00:00", {
+      zone: FixedOffsetZone.instance(offset),
+    });
+    expect(provnTime(time)).toBe(expected);
   });
 });

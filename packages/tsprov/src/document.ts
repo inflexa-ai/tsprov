@@ -10,6 +10,7 @@ import type { ProvRecord, QualifiedNameCandidate } from "./record/record.js";
 import type { QualifiedName } from "./identifier.js";
 import type { NamespaceCollection } from "./namespace-manager.js";
 import { ProvException } from "./error.js";
+import type { ProvNScope } from "./provn-scope.js";
 import { getSerializer } from "./serializers/serializer.js";
 import type { ProvFormat } from "./serializers/serializer.js";
 // Side-effect import: registers the core PROV-N serializer.
@@ -36,9 +37,12 @@ export class ProvDocument extends ProvBundle {
   }
 
   /** Renders each child bundle's PROV-N, nested one indent level in (`model.py:1610`). */
-  protected override subBundleProvN(indentLevel: number): string[] {
+  protected override subBundleProvN(
+    indentLevel: number,
+    scope: ProvNScope,
+  ): string[] {
     return [...this._bundles.values()].map((bundle) =>
-      bundle.getProvN(indentLevel),
+      bundle._writeProvN(indentLevel, scope),
     );
   }
 
@@ -105,12 +109,22 @@ export class ProvDocument extends ProvBundle {
         `The provided identifier "${String(identifier)}" is not valid`,
       );
     }
-    if (this._bundles.has(validId.uri)) {
+    const child = new ProvBundle(null, null, null, this);
+    this._attachBundle(child, validId);
+    return child;
+  }
+
+  /**
+   * @internal Registers `bundle` under an identifier that is already resolved. It does not
+   * re-home the identifier: that would add a prefix to the declarations of the bundle, and so to
+   * its PROV-JSON.
+   */
+  _attachBundle(bundle: ProvBundle, identifier: QualifiedName): void {
+    if (this._bundles.has(identifier.uri)) {
       throw new ProvException("A bundle with that identifier already exists");
     }
-    const child = new ProvBundle(null, validId, null, this);
-    this._bundles.set(validId.uri, child);
-    return child;
+    this._bundles.set(identifier.uri, bundle);
+    bundle._attachToDocument(this, identifier);
   }
 
   /**
@@ -161,12 +175,7 @@ export class ProvDocument extends ProvBundle {
     // Link the bundle's namespaces to this document's, then resolve the id with
     // the parent in place (model.py:2672-2676).
     b._setNamespaceParent(this._namespaces);
-    const validId = b.mandatoryValidQname(id);
-    if (this._bundles.has(validId.uri)) {
-      throw new ProvException("A bundle with that identifier already exists");
-    }
-    this._bundles.set(validId.uri, b);
-    b._attachToDocument(this, validId); // rewrite id + set owner for consistency
+    this._attachBundle(b, b.mandatoryValidQname(id));
   }
 
   /**

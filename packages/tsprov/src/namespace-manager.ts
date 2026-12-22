@@ -227,7 +227,7 @@ export class NamespaceManager {
       // Treat it as a URI and try compacting against a registered namespace.
       for (const namespace of this.prefixes.values()) {
         if (strValue.startsWith(namespace.uri)) {
-          return namespace.qn(strValue.replaceAll(namespace.uri, ""));
+          return namespace.qn(strValue.slice(namespace.uri.length));
         }
       }
     } else if (this._default !== null && typeof qname === "string") {
