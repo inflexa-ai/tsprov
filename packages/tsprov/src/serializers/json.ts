@@ -7,9 +7,9 @@
 //     the slot into a list (`provjson.py:178`);
 //   - the **membership HACK**: a JSON membership with several entities fans out
 //     into one membership relation per entity on decode (`provjson.py:244`);
-//   - `AnonymousIDGenerator` for blank-id records (keyed by record VALUE, so equal
-//     blank records share an anon id);
 //   - typed-literal representation (`literal_json_representation`).
+// Products hash and sign the text, so the writer uses the order in which the reader adds
+// records and attributes: a write, a read, and a write give the same bytes.
 // Inputs are never mutated (Python `del`s keys; we copy/destructure first).
 //
 // `any` appears at the JSON boundary (parsed JSON is untyped) — each use is local
@@ -18,13 +18,13 @@
 import { DateTime } from "luxon";
 
 import { Identifier, Namespace, QualifiedName } from "../identifier.js";
-import { Literal } from "../literal.js";
+import { Literal, numberForm } from "../literal.js";
 import { toXsdDateTime, parseXsdDateTime } from "../datetime.js";
 import { ProvDocument } from "../document.js";
 import type { ProvBundle } from "../bundle.js";
 import type { ProvRecord } from "../record/record.js";
 import type { AttrValue } from "../value.js";
-import { ProvError } from "../error.js";
+import { ProvError, warn } from "../error.js";
 import { type Serializer, registerSerializer } from "./serializer.js";
 import {
   PROV_N_MAP,
@@ -44,28 +44,17 @@ import {
 // ANY-BUDGET: PROV-JSON containers are dynamically shaped, narrowed locally.
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/**
+ * An object whose keys are names from the document. Without a prototype, `constructor` is not
+ * found before it is set, and `__proto__` is an ordinary key.
+ */
+function newNameMap(): Json {
+  return Object.create(null);
+}
+
 /** Raised for malformed PROV-JSON (`provjson.py:35`). */
 export class ProvJSONException extends ProvError {
   override readonly name: string = "ProvJSONException";
-}
-
-/** Assigns stable `_:idN` identifiers to blank-id records, keyed by record value. */
-class AnonymousIDGenerator {
-  private readonly cache = new Map<string, Identifier>();
-  private count = 0;
-
-  getAnonId(record: ProvRecord, localPrefix = "id"): Identifier {
-    // Keyed by `record.key` so equal blank records share an id (Python keys by
-    // the hashable ProvRecord — `provjson.py:45`).
-    const key = record.key;
-    let id = this.cache.get(key);
-    if (id === undefined) {
-      this.count += 1;
-      id = new Identifier(`_:${localPrefix}${this.count}`);
-      this.cache.set(key, id);
-    }
-    return id;
-  }
 }
 
 // ── Encoding ──────────────────────────────────────────────────────────────
@@ -75,16 +64,16 @@ function encodeJsonDocument(document: ProvDocument): Json {
   const container = encodeJsonContainer(document);
   for (const bundle of document.bundles) {
     const bundleJson = encodeJsonContainer(bundle);
-    (container["bundle"] ??= {})[String(bundle.identifier)] = bundleJson;
+    (container["bundle"] ??= newNameMap())[String(bundle.identifier)] = bundleJson;
   }
   return container;
 }
 
 /** Encodes one container (document-level or a bundle) (`provjson.py:135`). */
 function encodeJsonContainer(bundle: ProvBundle): Json {
-  const container: Json = {};
+  const container: Json = newNameMap();
 
-  const prefixes: Record<string, string> = {};
+  const prefixes: Record<string, string> = newNameMap();
   for (const ns of bundle.getRegisteredNamespaces()) {
     prefixes[ns.prefix] = ns.uri;
   }
@@ -96,48 +85,67 @@ function encodeJsonContainer(bundle: ProvBundle): Json {
     container["prefix"] = prefixes;
   }
 
-  const idGenerator = new AnonymousIDGenerator();
-  const realOrAnonId = (r: ProvRecord): Identifier =>
-    r.identifier ?? idGenerator.getAnonId(r);
-
+  // The numbers of the blank identifiers follow the order in which a reader sees the
+  // records: type by type.
+  const groups = new Map<string, ProvRecord[]>();
   for (const record of bundle.records) {
     const recLabel = PROV_N_MAP.get(record.getType().uri);
     if (recLabel === undefined) {
       throw new ProvJSONException(`Unknown record type ${String(record.getType())}`);
     }
-    const identifier = String(realOrAnonId(record));
-
-    const recordJson: Json = {};
-    for (const [attr, values] of record.attributeEntries()) {
-      if (values.length === 0) {
-        continue;
-      }
-      const attrName = String(attr);
-      if (PROV_ATTRIBUTE_QNAMES.has(attr.uri)) {
-        recordJson[attrName] = String(values[0]); // a single QName, as a string
-      } else if (PROV_ATTRIBUTE_LITERALS.has(attr.uri)) {
-        const value = values[0]!;
-        recordJson[attrName] =
-          value instanceof DateTime ? toXsdDateTime(value) : String(value);
-      } else if (values.length === 1) {
-        recordJson[attrName] = encodeJsonRepresentation(values[0]!);
-      } else {
-        recordJson[attrName] = values.map((v) => encodeJsonRepresentation(v));
-      }
-    }
-
-    const group = (container[recLabel] ??= {});
-    if (!(identifier in group)) {
-      group[identifier] = recordJson; // first instance of this id
+    const group = groups.get(recLabel);
+    if (group === undefined) {
+      groups.set(recLabel, [record]);
     } else {
-      // The singleton-or-list collapse (provjson.py:178).
-      if (!Array.isArray(group[identifier])) {
-        group[identifier] = [group[identifier]];
+      group.push(record);
+    }
+  }
+
+  let blankCount = 0;
+  for (const [recLabel, records] of groups) {
+    const group = (container[recLabel] = newNameMap());
+    for (const record of records) {
+      // Equal blank records do not share an identifier as in Python (provjson.py:45): the
+      // schema refuses a list of relations (DEVIATIONS D29).
+      const identifier = String(record.identifier ?? `_:id${++blankCount}`);
+      const recordJson = encodeJsonRecord(record);
+      if (!(identifier in group)) {
+        group[identifier] = recordJson; // first instance of this id
+      } else {
+        // The singleton-or-list collapse (provjson.py:178).
+        if (!Array.isArray(group[identifier])) {
+          group[identifier] = [group[identifier]];
+        }
+        group[identifier].push(recordJson);
       }
-      group[identifier].push(recordJson);
     }
   }
   return container;
+}
+
+/** Encodes the attributes of one record. */
+function encodeJsonRecord(record: ProvRecord): Json {
+  // Two objects, because the reader adds the PROV attributes before the others.
+  const formal = newNameMap();
+  const extra = newNameMap();
+  for (const [attr, values] of record.attributeEntries()) {
+    if (values.length === 0) {
+      continue;
+    }
+    const attrName = String(attr);
+    if (PROV_ATTRIBUTE_QNAMES.has(attr.uri)) {
+      formal[attrName] = String(values[0]); // a single QName, as a string
+    } else if (PROV_ATTRIBUTE_LITERALS.has(attr.uri)) {
+      const value = values[0]!;
+      formal[attrName] =
+        value instanceof DateTime ? toXsdDateTime(value) : String(value);
+    } else if (values.length === 1) {
+      extra[attrName] = encodeJsonRepresentation(values[0]!);
+    } else {
+      extra[attrName] = values.map((v) => encodeJsonRepresentation(v));
+    }
+  }
+  return Object.assign(formal, extra);
 }
 
 /** Encodes a single attribute value to its PROV-JSON form (`provjson.py:296`). */
@@ -155,9 +163,8 @@ function encodeJsonRepresentation(value: AttrValue): Json {
     return { $: value.uri, type: "xsd:anyURI" };
   }
   if (typeof value === "number") {
-    // JS has one number type; Python keys int→xsd:int, float→xsd:double. Use the
-    // integral-ness of the value as the closest deterministic proxy (DEVIATIONS D5).
-    return { $: value, type: Number.isInteger(value) ? "xsd:int" : "xsd:double" };
+    const { text, datatype } = numberForm(value);
+    return { $: text, type: String(datatype) };
   }
   // string / boolean are represented natively in PROV-JSON.
   return value;
@@ -218,6 +225,23 @@ function decodeJsonContainer(jc: Json, bundle: ProvBundle): void {
   }
 }
 
+/**
+ * Quotes a part of the input for a message. The input can hold control characters for the
+ * terminal, a long text, or an object that is too deep for `JSON.stringify`.
+ */
+function quote(part: Json): string {
+  if (typeof part === "object" && part !== null) {
+    return Array.isArray(part) ? "a list" : "an object";
+  }
+  const text = String(part);
+  return JSON.stringify(text.length > 100 ? `${text.slice(0, 100)}…` : text);
+}
+
+/** Tells the caller which part of the input is not in the document. */
+function warnDropped(recId: string, what: string, value: Json, reason: string): void {
+  warn(`PROV-JSON record ${quote(recId)}: dropped ${what}, because ${quote(value)} ${reason}.`);
+}
+
 /** Decodes a single record element, handling the membership HACK (`provjson.py:228`). */
 function decodeRecord(
   recType: QualifiedName,
@@ -227,8 +251,22 @@ function decodeRecord(
 ): void {
   const attributes: Array<[QualifiedName, AttrValue | null]> = [];
   const otherAttributes: Array<[QualifiedName, AttrValue]> = [];
-  let membershipExtraMembers: Json[] | null = null;
+  let membershipExtraMembers: Json[] = [];
   let collectionValue: AttrValue | null = null;
+
+  const addOther = (attr: QualifiedName, attrName: string, raw: Json): void => {
+    const isObject = typeof raw === "object" && raw !== null && !Array.isArray(raw);
+    const content = isObject ? raw["$"] : raw;
+    // 0.6.0 wrote NaN and the infinities as null.
+    const isOldNumber = content === null && isObject && raw["type"] === "xsd:double";
+    if (!["string", "number", "boolean"].includes(typeof content) && !isOldNumber) {
+      warnDropped(recId, quote(attrName), content === undefined ? raw : content, "is not a value");
+      return;
+    }
+    const tellDatatype = (datatype: Json): void =>
+      warnDropped(recId, `the datatype of ${quote(attrName)}`, datatype, "is not a name with a known prefix");
+    otherAttributes.push([attr, decodeJsonRepresentation(raw, bundle, tellDatatype)]);
+  };
 
   for (const [attrName, rawValues] of Object.entries(element)) {
     const attr =
@@ -260,35 +298,58 @@ function decodeRecord(
       const resolved: AttrValue | null = PROV_ATTRIBUTE_QNAMES.has(attr.uri)
         ? bundle.validQualifiedName(value)
         : parseXsdDateTime(value);
+      if (resolved === null) {
+        warnDropped(
+          recId,
+          quote(attrName),
+          value,
+          PROV_ATTRIBUTE_QNAMES.has(attr.uri) ? "is not a name with a known prefix" : "is not a time",
+        );
+      }
       attributes.push([attr, resolved]);
       if (attr.uri === PROV_ATTR_COLLECTION.uri) {
         collectionValue = resolved;
       }
     } else if (Array.isArray(rawValues)) {
       for (const v of rawValues) {
-        otherAttributes.push([attr, decodeJsonRepresentation(v, bundle)]);
+        addOther(attr, attrName, v);
       }
     } else {
-      otherAttributes.push([attr, decodeJsonRepresentation(rawValues, bundle)]);
+      addOther(attr, attrName, rawValues);
     }
   }
 
-  bundle.newRecord(recType, recId, attributes, otherAttributes);
+  const record = bundle.newRecord(recType, recId, attributes, otherAttributes);
+  if (record.identifier === null && !recId.startsWith("_:")) {
+    warnDropped(recId, "the identifier", recId, "is not a name with a known prefix");
+  }
 
-  if (membershipExtraMembers && collectionValue instanceof QualifiedName) {
-    for (const member of membershipExtraMembers) {
+  for (const member of membershipExtraMembers) {
+    if (collectionValue instanceof QualifiedName) {
       bundle.hadMember(collectionValue, bundle.mandatoryValidQname(member));
+    } else {
+      warnDropped(recId, "a member", member, "has no collection");
     }
   }
 }
 
-/** Decodes a single attribute value from its PROV-JSON form (`provjson.py:313`). */
-function decodeJsonRepresentation(literal: Json, bundle: ProvBundle): AttrValue {
+/**
+ * Decodes a single attribute value from its PROV-JSON form (`provjson.py:313`). It calls
+ * `tellDatatype` with a datatype that does not resolve; the text of the value stays.
+ */
+function decodeJsonRepresentation(
+  literal: Json,
+  bundle: ProvBundle,
+  tellDatatype: (datatype: Json) => void,
+): AttrValue {
   if (literal !== null && typeof literal === "object" && !Array.isArray(literal)) {
     const value = literal["$"];
     const datatypeStr = "type" in literal ? literal["type"] : null;
     const datatype =
       datatypeStr != null ? bundle.validQualifiedName(datatypeStr) : null;
+    if (datatypeStr != null && datatype === null) {
+      tellDatatype(datatypeStr);
+    }
     const langtag = "lang" in literal ? literal["lang"] : null;
     if (datatype !== null && datatype.uri === XSD_ANYURI.uri) {
       return new Identifier(value);

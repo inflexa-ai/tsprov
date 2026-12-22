@@ -329,9 +329,15 @@ export class ProvBundle implements RecordBundle {
     return [...(this._idMap.get(validId.uri) ?? [])];
   }
 
-  /** Bundle value equality: set-equality of records by their canonical key (`model.py:1619`). */
+  /**
+   * Bundle value equality: set-equality of records by their canonical key (`model.py:1619`).
+   * A bundle never equals a document.
+   */
   equals(other: unknown): boolean {
-    if (!(other instanceof ProvBundle)) {
+    if (
+      !(other instanceof ProvBundle) ||
+      other.isDocument() !== this.isDocument()
+    ) {
       return false;
     }
     const aKeys = new Set(this.getRecords().map((r) => r.key));
@@ -445,8 +451,10 @@ export class ProvBundle implements RecordBundle {
   }
 
   /**
-   * Merges records that share an identifier into one, preserving order
-   * (`model.py:1649`).
+   * Merges records that share an identifier into one, and keeps the first of equal
+   * anonymous records, preserving order (`model.py:1649`). A PROV instance is a set of
+   * statements, and Python `prov` 3.3.0 does the same; without it, each merge of two
+   * documents doubles the relations that they share.
    *
    * @param options Controls how a clash on a single-valued formal attribute is
    *   resolved during the merge; defaults to `"throw"` (see {@link UnifiedOptions}).
@@ -463,8 +471,9 @@ export class ProvBundle implements RecordBundle {
         if (qn !== null) singleValued.add(qn.uri);
       }
     }
-    const mergedByKey = new Map<string, ProvRecord>();
-    for (const records of this._idMap.values()) {
+    /** `identifier.uri` → the merged record, for each identifier with more than one record. */
+    const mergedById = new Map<string, ProvRecord>();
+    for (const [uri, records] of this._idMap) {
       const [first, ...rest] = records;
       if (first === undefined || rest.length === 0) {
         continue; // 0 or 1 record for this id — nothing to merge
@@ -475,25 +484,20 @@ export class ProvBundle implements RecordBundle {
       for (const record of rest) {
         merged.addAttributes(record.attributes, conflictPolicy, singleValued);
       }
-      for (const record of records) {
-        mergedByKey.set(record.key, merged);
+      mergedById.set(uri, merged);
+    }
+    const seenIds = new Set<string>();
+    const seenKeys = new Set<string>();
+    return this._records.flatMap((record) => {
+      const uri = record.identifier?.uri;
+      const seen = uri === undefined ? seenKeys : seenIds;
+      const id = uri ?? record.key;
+      if (seen.has(id)) {
+        return [];
       }
-    }
-    if (mergedByKey.size === 0) {
-      return [...this._records];
-    }
-    const added = new Set<ProvRecord>();
-    const unified: ProvRecord[] = [];
-    for (const record of this._records) {
-      const merged = mergedByKey.get(record.key);
-      if (merged === undefined) {
-        unified.push(record);
-      } else if (!added.has(merged)) {
-        unified.push(merged);
-        added.add(merged);
-      }
-    }
-    return unified;
+      seen.add(id);
+      return [(uri !== undefined && mergedById.get(uri)) || record];
+    });
   }
 
   /**

@@ -82,7 +82,8 @@ to a **library** are kept (no TUI/db/CLI/module/event-bus rules).
 
 - **Value equality is the load-bearing invariant.** Every PROV value type exposes `equals(other)`
   plus a canonical `key` getter — a `\u0000`-separated string that reproduces the exact Python
-  `__hash__` inputs. **Never** use an object-keyed `Map`/`Set` for value semantics (JS keys by
+  `__hash__` inputs, with each field escaped (`escapeKeyField`) so that different values have
+  different keys. **Never** use an object-keyed `Map`/`Set` for value semantics (JS keys by
   reference); key by `.key` instead. See `docs/design.md`, "Value equality".
 - **Named exports only; no default exports.** The single exception is `src/index.ts` — the
   package's public barrel (the entry point `package.json` resolves to). Internal modules import
@@ -97,7 +98,7 @@ to a **library** are kept (no TUI/db/CLI/module/event-bus rules).
   nodenext consumers. Package/bare imports (`luxon`, `bun:test`) take no extension.
 - **Filenames:** lowercase, kebab-case for multi-word names (`namespace-manager.ts`).
 - Explain **WHY** in comments, not HOW.
-- **No new dependencies without explicit approval.** The core ships with **luxon only**;
+- **No new dependencies without explicit approval.** The core ships with **luxon and its types only**;
   a format that needs a parser goes behind its own subpath export with an optional peer
   (`docs/design.md`, "Dependencies").
 - **TODO format:** `// TODO(<tag>): <reason>` — never a bare `// TODO`. Tags: `extend` (revisit

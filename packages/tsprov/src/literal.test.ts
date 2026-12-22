@@ -27,6 +27,16 @@ describe("Literal construction", () => {
     expect(lit.langtag).toBeUndefined();
   });
 
+  test("a number gets its XSD text", () => {
+    expect([1e21, NaN, -Infinity, -0, 0.5].map((value) => new Literal(value, XSD_DOUBLE).value)).toEqual([
+      "1000000000000000000000",
+      "NaN",
+      "-INF",
+      "0",
+      "0.5",
+    ]);
+  });
+
   test("a langtag with no datatype implies prov:InternationalizedString", () => {
     const lit = new Literal("un lieu", undefined, "fr");
     expect(lit.datatype).toBe(PROV_INTERNATIONALIZEDSTRING);
@@ -61,10 +71,10 @@ describe("Literal equality & key", () => {
     expect(new Literal("1", XSD_INT).key).not.toBe(new Literal("1", XSD_DOUBLE).key);
   });
 
-  test("key distinguishes an absent langtag from an empty one", () => {
-    expect(new Literal("a", XSD_STRING).key).not.toBe(
-      new Literal("a", XSD_STRING, "").key,
-    );
+  test("an empty language tag is no tag", () => {
+    const literal = new Literal("a", XSD_STRING, "");
+    expect(literal.langtag).toBeUndefined();
+    expect(literal.key).toBe(new Literal("a", XSD_STRING).key);
   });
 
   test("hasNoLangtag reflects the tag", () => {
@@ -113,8 +123,17 @@ describe("parseBoolean (tri-state)", () => {
 });
 
 describe("XSD datatype parsers", () => {
-  test("the parser table has exactly the 7 Python entries (no xsd:float)", () => {
-    expect(XSD_DATATYPE_PARSERS.size).toBe(7);
+  test("the parser table has the Python entries and xsd:integer, and no xsd:float", () => {
+    expect([...XSD_DATATYPE_PARSERS.keys()].map((uri) => uri.split("#")[1]).sort()).toEqual([
+      "anyURI",
+      "boolean",
+      "dateTime",
+      "double",
+      "int",
+      "integer",
+      "long",
+      "string",
+    ]);
     expect(XSD_DATATYPE_PARSERS.has(XSD_FLOAT.uri)).toBe(false);
   });
 

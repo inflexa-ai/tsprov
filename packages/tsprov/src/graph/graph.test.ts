@@ -25,6 +25,13 @@ function exDoc(): ProvDocument {
 }
 
 describe("ProvGraph — nodes, edges, payloads", () => {
+  test("equal anonymous relations are one edge", () => {
+    const doc = exDoc();
+    doc.used("ex:a1", "ex:e1");
+    doc.used("ex:a1", "ex:e1");
+    expect(provToGraph(doc).edges).toHaveLength(1);
+  });
+
   // Spec: "Elements become nodes and relations become payload-carrying edges".
   test("elements become nodes and a relation becomes a payload-carrying edge", () => {
     const doc = exDoc();

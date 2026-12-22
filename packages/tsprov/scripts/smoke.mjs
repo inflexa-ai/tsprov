@@ -34,9 +34,9 @@ function run(command, args, cwd) {
 }
 
 /**
- * Installs the packed library into `consumer`. The dependencies are links to the
- * workspace copies, so the check needs no network. `@types/luxon` is among them because
- * the declarations import luxon's types.
+ * Installs the packed library into `consumer`, with the dependencies that its manifest
+ * names and no other package. They are links to the workspace copies, so the check needs no
+ * network.
  */
 function installTarball(consumer) {
   const installed = join(consumer, "node_modules", "@inflexa-ai", "tsprov");
@@ -48,7 +48,8 @@ function installTarball(consumer) {
   if (tarball === undefined) throw new Error("bun pm pack wrote no tarball");
   run("tar", ["-xzf", join(consumer, tarball), "-C", installed, "--strip-components=1"], consumer);
   mkdirSync(join(consumer, "node_modules", "@types"));
-  for (const dependency of ["luxon", "@types/luxon"]) {
+  const { dependencies } = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
+  for (const dependency of Object.keys(dependencies)) {
     symlinkSync(join(packageDir, "node_modules", dependency), join(consumer, "node_modules", dependency), "dir");
   }
   return installed;

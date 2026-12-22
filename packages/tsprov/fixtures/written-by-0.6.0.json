@@ -1,0 +1,57 @@
+{
+  "text": "{\"prefix\":{\"ex\":\"http://example.org/\"},\"entity\":{\"ex:e\":{\"ex:size\":{\"$\":3000000000,\"type\":\"xsd:int\"},\"ex:negative\":{\"$\":-3000000000,\"type\":\"xsd:int\"},\"ex:limits\":[{\"$\":2147483647,\"type\":\"xsd:int\"},{\"$\":2147483648,\"type\":\"xsd:int\"},{\"$\":-2147483648,\"type\":\"xsd:int\"},{\"$\":-2147483649,\"type\":\"xsd:int\"}],\"ex:safe\":{\"$\":9007199254740992,\"type\":\"xsd:int\"},\"ex:huge\":{\"$\":1e+21,\"type\":\"xsd:int\"},\"ex:fraction\":[{\"$\":0.1,\"type\":\"xsd:double\"},{\"$\":1.5,\"type\":\"xsd:double\"},{\"$\":1e-7,\"type\":\"xsd:double\"},{\"$\":-2.25,\"type\":\"xsd:double\"},{\"$\":5e-324,\"type\":\"xsd:double\"}],\"ex:zero\":{\"$\":0,\"type\":\"xsd:int\"},\"ex:nan\":{\"$\":null,\"type\":\"xsd:double\"},\"ex:infinite\":{\"$\":null,\"type\":\"xsd:double\"},\"ex:text\":[\"7\",\"\",\"true\"],\"ex:flag\":[true,false],\"ex:name\":{\"$\":\"ex:thing\",\"type\":\"prov:QUALIFIED_NAME\"},\"ex:iri\":{\"$\":\"http://elsewhere.example/a\",\"type\":\"xsd:anyURI\"},\"ex:float\":{\"$\":\"1.0\",\"type\":\"xsd:float\"},\"ex:decimal\":{\"$\":\"10.00\",\"type\":\"xsd:decimal\"},\"ex:integer\":{\"$\":\"5\",\"type\":\"xsd:integer\"},\"ex:short\":{\"$\":\"5\",\"type\":\"xsd:short\"},\"ex:long\":{\"$\":5,\"type\":\"xsd:int\"},\"ex:double\":{\"$\":2,\"type\":\"xsd:int\"},\"ex:seen\":{\"$\":\"2024-02-29T23:59:59.123000+05:30\",\"type\":\"xsd:dateTime\"},\"ex:french\":{\"$\":\"un lieu\",\"lang\":\"fr\"},\"ex:emptyTag\":{\"$\":\"no tag\",\"type\":\"undefined\"}}},\"activity\":{\"ex:a\":{\"prov:startTime\":\"2024-01-01T09:00:00+00:00\",\"prov:endTime\":\"2024-01-01T10:00:00.250000+02:00\",\"ex:host\":\"h1\"}},\"used\":{\"_:id1\":{\"prov:activity\":\"ex:a\",\"prov:entity\":\"ex:e\",\"prov:time\":\"2024-01-01T09:01:00+00:00\"},\"_:id3\":{\"prov:activity\":\"ex:a\",\"prov:entity\":\"ex:f\"}},\"wasGeneratedBy\":{\"_:id2\":{\"prov:entity\":\"ex:e\",\"prov:activity\":\"ex:a\"}}}",
+  "read": {
+    "0 ex:e": [
+      "ex:size Number 3000000000",
+      "ex:negative Number -3000000000",
+      "ex:limits Number 2147483647",
+      "ex:limits Number 2147483648",
+      "ex:limits Number -2147483648",
+      "ex:limits Number -2147483649",
+      "ex:safe Number 9007199254740992",
+      "ex:huge Number 1e+21",
+      "ex:fraction Number 0.1",
+      "ex:fraction Number 1.5",
+      "ex:fraction Number 1e-7",
+      "ex:fraction Number -2.25",
+      "ex:fraction Number 5e-324",
+      "ex:zero Number 0",
+      "ex:nan Literal \"null\" %% xsd:double",
+      "ex:infinite Literal \"null\" %% xsd:double",
+      "ex:text String 7",
+      "ex:text String ",
+      "ex:text String true",
+      "ex:flag Boolean true",
+      "ex:flag Boolean false",
+      "ex:name QualifiedName ex:thing",
+      "ex:iri Identifier http://elsewhere.example/a",
+      "ex:float Literal \"1.0\" %% xsd:float",
+      "ex:decimal Literal \"10.00\" %% xsd:decimal",
+      "ex:integer Literal \"5\" %% xsd:integer",
+      "ex:short Literal \"5\" %% xsd:short",
+      "ex:long Number 5",
+      "ex:double Number 2",
+      "ex:seen DateTime 2024-02-29T23:59:59.123+05:30",
+      "ex:french Literal \"un lieu\"@fr",
+      "ex:emptyTag String no tag"
+    ],
+    "1 ex:a": [
+      "prov:startTime DateTime 2024-01-01T09:00:00.000Z",
+      "prov:endTime DateTime 2024-01-01T10:00:00.250+02:00",
+      "ex:host String h1"
+    ],
+    "2 null": [
+      "prov:activity QualifiedName ex:a",
+      "prov:entity QualifiedName ex:e",
+      "prov:time DateTime 2024-01-01T09:01:00.000Z"
+    ],
+    "3 null": [
+      "prov:activity QualifiedName ex:a",
+      "prov:entity QualifiedName ex:f"
+    ],
+    "4 null": [
+      "prov:entity QualifiedName ex:e",
+      "prov:activity QualifiedName ex:a"
+    ]
+  }
+}

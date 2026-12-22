@@ -4,10 +4,9 @@
 // The fluent builder helpers (`e.wasGeneratedBy(...)`, `a.used(...)`, etc.)
 // delegate to the bundle's authoring API.
 
-import { DateTime } from "luxon";
-
 import {
   ProvRecord,
+  timeValue,
   type RecordBundle,
   type ProvAttributes,
 } from "./record.js";
@@ -153,24 +152,26 @@ export class ProvActivity extends ProvElement {
   ] as const;
 
   /**
-   * Sets the activity's start and/or end time. Mirrors `set_time`
-   * (`model.py:786`): the value is stored **raw** (bypassing `addAttributes`
-   * coercion) and **replaces** any existing value. Preserving this quirk keeps a
-   * naive ISO string byte-identical on output instead of acquiring a luxon offset
-   * (DEVIATIONS — `set_time` raw-store).
+   * Sets the activity's start and/or end time (`model.py:786`). A value **replaces** the
+   * existing one, where a second value through `addAttributes` is a conflict.
    *
-   * @param startTime The start time (string kept verbatim; `Date` → `DateTime`).
-   * @param endTime   The end time (same handling).
+   * @param startTime The start time.
+   * @param endTime   The end time.
+   * @throws {ProvException} When a value is not a time; the activity then keeps both times.
    */
   setTime(
     startTime?: DateLike | null,
     endTime?: DateLike | null,
   ): void {
-    if (startTime !== undefined && startTime !== null) {
-      this.attrs.set(PROV_ATTR_STARTTIME, rawTime(startTime));
-    }
-    if (endTime !== undefined && endTime !== null) {
-      this.attrs.set(PROV_ATTR_ENDTIME, rawTime(endTime));
+    const times = [
+      [PROV_ATTR_STARTTIME, startTime],
+      [PROV_ATTR_ENDTIME, endTime],
+    ] as const;
+    const converted = times.flatMap(([attr, time]) =>
+      time == null ? [] : [[attr, timeValue(attr, time)] as const],
+    );
+    for (const [attr, time] of converted) {
+      this.attrs.set(attr, time);
     }
   }
 
@@ -279,11 +280,6 @@ export class ProvAgent extends ProvElement {
     );
     return this;
   }
-}
-
-/** Coerces a {@link DateLike} for raw time storage: strings/DateTimes kept; `Date` → `DateTime`. */
-function rawTime(time: DateLike): AttrValue {
-  return time instanceof Date ? DateTime.fromJSDate(time) : time;
 }
 
 // Self-registration (model.py:1101). Loading this module populates the registry.

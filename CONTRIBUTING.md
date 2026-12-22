@@ -72,7 +72,7 @@ These are the repo's real conventions — the full set lives in [`CLAUDE.md`](./
 - **Named exports only.** `packages/tsprov/src/index.ts` is the single barrel; internal modules import each other directly.
 - **Value equality is the load-bearing invariant.** Every value type exposes `equals(other)` and a canonical `key`. Never key a `Map` or `Set` by object identity — JavaScript keys by reference, which would silently break PROV's value semantics.
 - **JSDoc (`/** … */`) on every exported declaration**, never a `//` line comment. JSDoc is what the language server surfaces on hover, which is where the documentation is actually read.
-- **No new runtime dependencies without sign-off.** The core is luxon-only, deliberately: it must stay browser-safe and tree-shakeable.
+- **No new runtime dependencies without sign-off.** The core has luxon and its types only, deliberately: it must stay browser-safe and tree-shakeable.
 - **Never loosen `tsconfig` strictness to land a change.**
 - **Comment the *why*, not the *what*.** Every type assertion, `any`, or `@ts-expect-error` carries a comment naming the invariant that makes it safe.
 - **Log intentional divergences from Python** in [`DEVIATIONS.md`](./DEVIATIONS.md), with the source anchor and the reason.

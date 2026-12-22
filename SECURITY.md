@@ -4,7 +4,7 @@ _Last updated: 2026-07-14 · Stewarded by Inflexa, Inc._
 
 ## The threat model, in brief
 
-tsprov is a pure, in-memory data-model library. It **executes no code, reads and writes no files, spawns no processes, and opens no sockets**, and it carries exactly one runtime dependency (luxon, for datetime fidelity). There is no sandbox to escape, no server to reach, and no credential to steal.
+tsprov is a pure, in-memory data-model library. It **executes no code, reads and writes no files, spawns no processes, and opens no sockets**, and its only dependencies are luxon (for datetime fidelity) and the type declarations of luxon. There is no sandbox to escape, no server to reach, and no credential to steal.
 
 So its security surface is narrow, specific, and worth naming precisely:
 

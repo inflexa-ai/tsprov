@@ -258,8 +258,8 @@ test("each constant names its term of the standard", () => {
   });
 });
 
-test("luxon is the only runtime dependency", () => {
-  expect(Object.keys(manifest.dependencies)).toEqual(["luxon"]);
+test("luxon and its types are the only runtime dependencies", () => {
+  expect(Object.keys(manifest.dependencies)).toEqual(["@types/luxon", "luxon"]);
   expect(manifest).not.toHaveProperty("peerDependencies");
   expect(manifest).not.toHaveProperty("optionalDependencies");
 });

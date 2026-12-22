@@ -218,14 +218,14 @@ export class ProvDocument extends ProvBundle {
 
   /**
    * Document equality: the document-level records match (via `ProvBundle.equals`)
-   * **and** every child bundle is matched by an equal bundle in `other`
-   * (`model.py:2523`). Like Python, this only iterates this document's bundles.
+   * **and** the two documents have the same bundles. Python looks only at the bundles of
+   * this document (`model.py:2523`), so the answer depends on the side there (DEVIATIONS D27).
    */
   override equals(other: unknown): boolean {
     if (!(other instanceof ProvDocument)) {
       return false;
     }
-    if (!super.equals(other)) {
+    if (other._bundles.size !== this._bundles.size || !super.equals(other)) {
       return false;
     }
     for (const [uri, bundle] of this._bundles) {

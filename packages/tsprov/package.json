@@ -74,10 +74,10 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "@types/luxon": "^3.7.1",
     "typescript": "^5 || ^6"
   },
   "dependencies": {
+    "@types/luxon": "^3.7.1",
     "luxon": "^3.7.2"
   }
 }
