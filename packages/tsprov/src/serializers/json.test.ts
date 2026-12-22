@@ -2,7 +2,14 @@ import { test, expect, describe } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { DateTime } from "luxon";
+
+import { XSD_FLOAT } from "../constants.js";
 import { ProvDocument } from "../document.js";
+import { Identifier, QualifiedName } from "../identifier.js";
+import { Literal } from "../literal.js";
+import { ProvEntity } from "../record/element.js";
+import type { ProvRecord } from "../record/record.js";
 import { ProvJsonSerializer } from "./json.js";
 import { getSerializer } from "./serializer.js";
 
@@ -58,4 +65,187 @@ describe("PROV-JSON corpus round-trip oracle", () => {
       expect(doc.equals(doc2)).toBe(true);
     });
   }
+});
+
+type Container = Record<string, Record<string, unknown>>;
+type Prefixes = Record<string, unknown>;
+
+/**
+ * Lists the records of raw PROV-JSON, each with its container, type, identifier, and
+ * attribute names as IRIs. It does not use the reader: a defect of the reader changes both
+ * documents of the round trip above in the same way, so that test cannot show it.
+ */
+function listRecords(json: string): string[] {
+  const list = (container: Container, inherited: Prefixes, name: string): string[] => {
+    const { prefix, bundle, ...types } = container;
+    const prefixes: Prefixes = { prov: "prov:", ...inherited, ...prefix };
+    const expand = (id: string): string => {
+      const colon = id.indexOf(":");
+      if (id.startsWith("_:")) return "blank";
+      return colon < 0 ? `${prefixes["default"]}${id}` : `${prefixes[id.slice(0, colon)]}${id.slice(colon + 1)}`;
+    };
+    const own = Object.entries(types).flatMap(([type, records]) =>
+      Object.entries(records).flatMap(([id, record]) =>
+        [record].flat().flatMap((value) => {
+          // The PROV-JSON format gives each record as an object.
+          const attributes = value as Record<string, unknown>;
+          const row = [name, type, expand(id), ...Object.keys(attributes).map(expand).sort()].join(" ");
+          // A membership with a list of entities stands for one membership for each entity.
+          return type === "hadMember" ? [attributes["prov:entity"]].flat().map(() => row) : [row];
+        }),
+      ),
+    );
+    // The PROV-JSON format gives each bundle as a container.
+    const nested = Object.entries((bundle ?? {}) as Record<string, Container>);
+    return [...own, ...nested.flatMap(([id, inner]) => list(inner, prefixes, id))];
+  };
+  // JSON.parse gives `any`; the corpus files are PROV-JSON containers.
+  return list(JSON.parse(json) as Container, {}, "document").sort();
+}
+
+test("no corpus file loses a record or an attribute name", () => {
+  for (const file of corpusFiles) {
+    const original = readFileSync(join(CORPUS_DIR, file), "utf8");
+    const written = ProvDocument.deserialize(original, "json").serialize("json");
+    expect({ file, records: listRecords(written) }).toEqual({ file, records: listRecords(original) });
+  }
+});
+
+// Products hash and sign PROV-JSON output, and `equals()` ignores order and compares two
+// documents that the same reader decoded. These tests assert the written text instead.
+const FIXTURES_DIR = join(import.meta.dir, "../../fixtures");
+
+function readFixture(file: string): string {
+  return JSON.stringify(JSON.parse(readFileSync(join(FIXTURES_DIR, file), "utf8")));
+}
+
+/** Numbers the blank identifiers in order of appearance, as the writer does for one container. */
+function renumberBlankIds(json: string): string {
+  const seen = new Map<string, string>();
+  return json.replace(/_:id\d+/g, (id) => {
+    const known = seen.get(id) ?? `_:id${seen.size + 1}`;
+    seen.set(id, known);
+    return known;
+  });
+}
+
+describe("PROV-JSON output bytes", () => {
+  for (const file of ["every-record.json", "edge-cases.json"]) {
+    test(`a read and a write keep ${file}`, () => {
+      const text = readFixture(file);
+      expect(ProvDocument.deserialize(text, "json").serialize("json")).toBe(text);
+    });
+  }
+
+  test("unified() merges the records of one identifier and keeps each order", () => {
+    const text = readFixture("every-record.json");
+    const expected = JSON.parse(text);
+    expected.entity["ex:data"] = { "ex:part": ["second", "first"] };
+    // A unified bundle also registers the prefix of its own identifier.
+    expected.bundle["ex:zz"].prefix.ex = "http://example.org/";
+    expected.bundle["ex:aa"] = { prefix: { ex: "http://example.org/" }, ...expected.bundle["ex:aa"] };
+    expect(ProvDocument.deserialize(text, "json").unified().serialize("json")).toBe(JSON.stringify(expected));
+  });
+
+  for (const [file, records] of [
+    ["prov-inflexa.1.json", 279],
+    ["prov-inflexa.2.json", 638],
+    ["prov-inflexa.3.json", 386],
+  ] as const) {
+    test(`large real document: ${file}`, () => {
+      const text = readFixture(file);
+      const doc = ProvDocument.deserialize(text, "json");
+      expect(doc.getRecords()).toHaveLength(records);
+      expect(doc.serialize("json")).toBe(renumberBlankIds(text));
+      expect(doc.unified().serialize("json")).toBe(renumberBlankIds(text));
+    });
+  }
+});
+
+test("the public views of a document keep the order of the input", () => {
+  const text = readFixture("every-record.json");
+  const { prefix, bundle, ...types } = JSON.parse(text);
+  const { entity } = types;
+  const identified = Object.values(types as Container)
+    .flatMap((records) => Object.keys(records))
+    .filter((id) => !id.startsWith("_:"));
+  const read = ProvDocument.deserialize(text, "json");
+  for (const doc of [read, read.unified()]) {
+    const ids = doc.getRecords().flatMap((r) => (r.identifier ? [String(r.identifier)] : []));
+    expect([...new Set(ids)]).toEqual(identified);
+    const entities = doc.getRecords(ProvEntity);
+    expect([...new Set(entities.map((e) => String(e.identifier)))]).toEqual(Object.keys(entity));
+    const names = (pairs: ReadonlyArray<readonly [unknown, unknown]>): string[] => [
+      ...new Set(pairs.map(([name]) => String(name))),
+    ];
+    expect(names(entities[0]!.attributes)).toEqual(Object.keys(entity["ex:report"])); // the identifiers above are not empty
+    expect(names(entities[0]!.extraAttributes)).toEqual(Object.keys(entity["ex:report"]));
+  }
+});
+
+test("the reader gives each value its type, and the record its label", () => {
+  const doc = ProvDocument.deserialize(readFixture("every-record.json"), "json");
+  const only = (id: string): ProvRecord => {
+    const [record, ...rest] = doc.getRecord(id);
+    if (record === undefined || rest.length > 0) throw new Error(`expected one record ${id}`);
+    return record;
+  };
+  const report = only("ex:report");
+  const value = (name: string): unknown => report.getAttribute(name)[0];
+
+  const type = value("prov:type");
+  expect(type).toBeInstanceOf(QualifiedName);
+  expect((type as QualifiedName).uri).toBe("http://example.org/Report"); // instance checked above
+  expect(report.getAttribute("ex:tag").map((v) => (v instanceof QualifiedName ? v.uri : v))).toEqual([
+    "z",
+    "a",
+    "http://a.example/ns#m",
+  ]);
+
+  const home = value("ex:home");
+  expect(home).toBeInstanceOf(Identifier);
+  expect(home).not.toBeInstanceOf(QualifiedName);
+  expect(String(home)).toBe("http://elsewhere.example/a?b=1#c");
+
+  expect(value("ex:ratio")).toEqual(new Literal("1.0", XSD_FLOAT));
+  expect(value("prov:label")).toEqual(new Literal("report", undefined, "en"));
+  expect(value("ex:count")).toBe(7);
+  expect(value("ex:mean")).toBe(1.5);
+  expect(value("ex:final")).toBe(true);
+  expect(value("ex:zeta")).toBe("text");
+  const seen = value("ex:seen");
+  expect(seen).toBeInstanceOf(DateTime);
+  expect((seen as DateTime).toMillis()).toBe(Date.UTC(2024, 1, 29, 18, 29, 59, 123)); // instance checked above
+
+  expect(only("unprefixed").identifier?.uri).toBe("http://default.example/unprefixed");
+  expect(only("ex:ana").label).toBe("ex:ana");
+  expect(only("ex:lab").label).toBe("The lab");
+  expect(report.label).toBe('"report"@en');
+});
+
+test("a membership with a list of entities becomes one membership for each entity", () => {
+  const prefix = { ex: "http://example.org/" };
+  const read = ProvDocument.deserialize(
+    JSON.stringify({
+      prefix,
+      hadMember: { "_:id1": { "prov:collection": "ex:c", "prov:entity": ["ex:e1", "ex:e2"] } },
+    }),
+    "json",
+  );
+  expect(JSON.parse(read.serialize("json"))).toEqual({
+    prefix,
+    hadMember: {
+      "_:id1": { "prov:collection": "ex:c", "prov:entity": "ex:e1" },
+      "_:id2": { "prov:collection": "ex:c", "prov:entity": "ex:e2" },
+    },
+  });
+});
+
+test("a list of one value for a formal attribute is that value", () => {
+  const document = (activity: string | string[]): string =>
+    JSON.stringify({
+      prefix: { ex: "http://example.org/" },
+      used: { "ex:u": { "prov:activity": activity, "prov:entity": "ex:e" } },
+    });
+  expect(ProvDocument.deserialize(document(["ex:a"]), "json").serialize("json")).toBe(document("ex:a"));
 });

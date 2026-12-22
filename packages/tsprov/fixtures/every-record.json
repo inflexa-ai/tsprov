@@ -1,0 +1,92 @@
+{
+  "prefix": { "ex": "http://example.org/", "a": "http://a.example/ns#", "default": "http://default.example/" },
+  "wasInformedBy": { "ex:i1": { "prov:informed": "ex:run", "prov:informant": "ex:plan-run" } },
+  "entity": {
+    "ex:report": {
+      "prov:type": { "$": "ex:Report", "type": "prov:QUALIFIED_NAME" },
+      "ex:zeta": "text",
+      "prov:label": [{ "$": "report", "lang": "en" }, { "$": "Bericht", "lang": "de" }],
+      "ex:home": { "$": "http://elsewhere.example/a?b=1#c", "type": "xsd:anyURI" },
+      "ex:count": { "$": 7, "type": "xsd:int" },
+      "ex:mean": { "$": 1.5, "type": "xsd:double" },
+      "ex:ratio": { "$": "1.0", "type": "xsd:float" },
+      "ex:seen": { "$": "2024-02-29T23:59:59.123000+05:30", "type": "xsd:dateTime" },
+      "ex:final": true,
+      "ex:draft": false,
+      "ex:tag": ["z", "a", { "$": "a:m", "type": "prov:QUALIFIED_NAME" }]
+    },
+    "ex:data": [{ "ex:part": "second" }, { "ex:part": "first" }],
+    "a:collection": {},
+    "unprefixed": { "prov:value": "v" }
+  },
+  "agent": { "ex:lab": {
+      "prov:type": { "$": "prov:Organization", "type": "prov:QUALIFIED_NAME" },
+      "prov:label": "The lab"
+    }, "ex:ana": {} },
+  "activity": {
+    "ex:run": {
+      "prov:startTime": "2024-01-01T09:00:00+00:00",
+      "prov:endTime": "2024-01-01T10:00:00.250000+00:00",
+      "ex:host": "h1"
+    },
+    "ex:plan-run": {}
+  },
+  "wasGeneratedBy": {
+    "_:id1": { "prov:entity": "ex:report", "prov:activity": "ex:run", "prov:time": "2024-01-01T09:05:00-08:00" },
+    "ex:g1": { "prov:entity": "ex:data", "prov:activity": "ex:plan-run", "prov:role": "out" }
+  },
+  "used": { "ex:u1": { "prov:activity": "ex:run", "prov:entity": "ex:data", "prov:time": "2024-01-01T09:01:00+00:00" } },
+  "wasStartedBy": {
+    "ex:s1": {
+      "prov:activity": "ex:run",
+      "prov:trigger": "ex:data",
+      "prov:starter": "ex:plan-run",
+      "prov:time": "2024-01-01T09:00:00+00:00"
+    }
+  },
+  "wasEndedBy": {
+    "ex:e1": {
+      "prov:activity": "ex:run",
+      "prov:trigger": "ex:report",
+      "prov:ender": "ex:plan-run",
+      "prov:time": "2024-01-01T10:00:00+00:00"
+    }
+  },
+  "wasInvalidatedBy": {
+    "ex:x1": { "prov:entity": "ex:data", "prov:activity": "ex:run", "prov:time": "2024-01-01T11:00:00+00:00" }
+  },
+  "wasDerivedFrom": {
+    "ex:d1": {
+      "prov:generatedEntity": "ex:report",
+      "prov:usedEntity": "ex:data",
+      "prov:activity": "ex:run",
+      "prov:generation": "ex:g1",
+      "prov:usage": "ex:u1"
+    }
+  },
+  "wasAttributedTo": { "_:id2": { "prov:entity": "ex:report", "prov:agent": "ex:ana" } },
+  "wasAssociatedWith": {
+    "_:id3": { "prov:activity": "ex:run", "prov:agent": "ex:ana", "prov:plan": "ex:data" }
+  },
+  "actedOnBehalfOf": {
+    "_:id4": { "prov:delegate": "ex:ana", "prov:responsible": "ex:lab", "prov:activity": "ex:run" }
+  },
+  "wasInfluencedBy": { "_:id5": { "prov:influencee": "ex:report", "prov:influencer": "ex:lab" } },
+  "specializationOf": { "_:id6": { "prov:specificEntity": "ex:report", "prov:generalEntity": "ex:data" } },
+  "alternateOf": { "_:id7": { "prov:alternate1": "ex:report", "prov:alternate2": "ex:data" } },
+  "mentionOf": {
+    "_:id8": { "prov:specificEntity": "ex:report", "prov:generalEntity": "ex:data", "prov:bundle": "ex:zz" }
+  },
+  "hadMember": {
+    "_:id9": { "prov:collection": "a:collection", "prov:entity": "ex:report" },
+    "_:id10": { "prov:collection": "a:collection", "prov:entity": "ex:data" }
+  },
+  "bundle": {
+    "ex:zz": {
+      "prefix": { "in": "http://inner.example/" },
+      "entity": { "in:e": { "in:k": { "$": "in:v", "type": "prov:QUALIFIED_NAME" } } },
+      "used": { "_:id1": { "prov:activity": "in:a", "prov:entity": "in:e" } }
+    },
+    "ex:aa": { "agent": { "ex:lab": {} } }
+  }
+}

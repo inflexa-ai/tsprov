@@ -18,6 +18,10 @@ function exBundle(): ProvBundle {
 }
 
 describe("authoring", () => {
+  test("hadMember returns the membership", () => {
+    expect(exBundle().hadMember("ex:c", "ex:e").getProvN()).toBe("hadMember(ex:c, ex:e)");
+  });
+
   test("builds elements and a relation with correct PROV-N", () => {
     const b = exBundle();
     const e = b.entity("ex:report");
