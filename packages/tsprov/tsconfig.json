@@ -7,6 +7,10 @@
     "moduleDetection": "force",
     "jsx": "react-jsx",
     "allowJs": true,
+    // The tests use Bun, and these types also declare the globals of each runtime that the
+    // source uses (`TextDecoder`, `console`). Not the DOM in `lib`: a consumer can have none,
+    // and the smoke test makes sure that the published declarations need neither.
+    "types": ["bun"],
 
     // Bundler mode
     "moduleResolution": "bundler",

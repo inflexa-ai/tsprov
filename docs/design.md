@@ -151,7 +151,8 @@ these files, because a bundler caused the empty runtime of 0.1.0. Only the brows
 bundler.
 
 Correct types do not prove that a package runs. `scripts/smoke.mjs` packs the library, loads the tarball
-under Node, and does a typecheck of a consumer. CI and each release run it.
+under Node, and does a typecheck of a consumer without the DOM types, with TypeScript 5.9, 6, and 7. CI and
+each release run it. The library itself builds with TypeScript 7.
 
 ## Dependencies
 
