@@ -7,7 +7,7 @@
     },
     "packages/tsprov": {
       "name": "@inflexa-ai/tsprov",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "dependencies": {
         "@types/luxon": "^3.7.1",
         "luxon": "^3.7.2",

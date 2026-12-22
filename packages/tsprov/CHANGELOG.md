@@ -5,13 +5,23 @@ All notable changes to `tsprov` are documented here. The format is based on
 
 ## [Unreleased]
 
+### Not yet included
+
+PROV-XML, PROV-RDF, DOT (graph-visualisation) rendering, and the CLI. See `DEVIATIONS.md` for
+intentional divergences from the Python reference. Note the
+`@inflexa-ai/tsprov/graph` layer (multi-digraph + lineage queries) *did* ship in `0.5.0`; only
+DOT/image rendering of that graph remains out of scope.
+
+## [0.7.0] — 2026-12-22
+
 ### Changed
 
 PROV-JSON output has other bytes than 0.6.0 for the inputs below. If you compare or hash the output, read
 this list. A signature over stored text stays valid when the verifier uses the stored text. This version
-reads the documents of 0.6.0 with the same values, with one exception. 0.6.0 gave a time without an offset
-the zone of the machine: when it stored such a time with an offset, a merge with the same time from this
-version has two values, and `unified()` throws unless you set `formalAttributeConflict`.
+reads the documents of 0.6.0 with the same values, except a bundle identifier whose prefix the bundle binds
+again (below), and a time without an offset. 0.6.0 gave such a time the zone of the machine: when it stored the
+time with that offset, a merge with the same time from this version has two values, and `unified()` throws
+unless you set `formalAttributeConflict`.
 
 - **`$` is always a string**, as the W3C schema of PROV-JSON requires: `{"$":7,"type":"xsd:int"}` becomes
   `{"$":"7","type":"xsd:int"}`.
@@ -44,8 +54,13 @@ version has two values, and `unified()` throws unless you set `formalAttributeCo
   does not equal a document, and a document does not equal one that has one more bundle.
 - **`@types/luxon` is a dependency**, because the published declarations import it. Before, a consumer in
   strict mode had to install it.
+- **The identifier of a stored bundle can have another IRI.** If a bundle binds the prefix of its own identifier
+  again, the reader now uses the declaration of the bundle, as Python does. The same applies to an identifier
+  without a prefix, when the bundle has its own default namespace. For
+  `{"prefix":{"default":"http://d/"},"bundle":{"b":{"prefix":{"default":"http://e/"}}}}`, 0.6.0 gave
+  `http://d/b`, and this version gives `http://e/b`. `DEVIATIONS.md` (D25) has a rare limit.
 - **PROV-N text keeps each value and its datatype.** Python `prov` 3.3.1 reads the output for the
-  conformance corpus and for generated values, and gets equal values. `DEVIATIONS.md` (D5, D22 to D24, and D26)
+  conformance corpus and for generated values, and gets equal values. `DEVIATIONS.md` (D5, D22 to D26, and D31)
   lists the differences that stay. ([#27](https://github.com/inflexa-ai/tsprov/issues/27))
   - A number keeps each digit. An integer is bare, or has `xsd:long` or `xsd:integer`. Each other
     number is `xsd:double`. Before, `1234567890` was `"1.23457e+09" %% xsd:float`.
@@ -55,7 +70,9 @@ version has two values, and `unified()` throws unless you set `formalAttributeCo
   - Each name has a declaration that gives its IRI. If the usual prefix is not possible, the writer
     declares a fresh prefix `nsN`.
 - `getProvN()` and `serialize("provn")` throw `ProvException` for a value that PROV-N cannot hold.
-  Examples are an IRI with a space and a malformed language tag. Before, the text did not parse.
+  Examples are an IRI with a space, a malformed language tag, and a bundle without an identifier. Before, the
+  text did not parse. They also throw for a membership record with more than one member. Before, the text had
+  only the first member.
 
 ### Fixed
 
@@ -74,13 +91,6 @@ version has two values, and `unified()` throws unless you set `formalAttributeCo
   `http://ex/r?u=http://ex/a` was `http://ex/r?u=a`. This changes PROV-JSON for such a name.
 - The PROV-JSON reader resolves a bundle identifier with the prefixes of the bundle. If the prefix
   gives another IRI there, the writer declares a fresh prefix in the bundle.
-
-### Not yet included
-
-PROV-XML, PROV-RDF, DOT (graph-visualisation) rendering, and the CLI. See `DEVIATIONS.md` for
-intentional divergences from the Python reference. Note the
-`@inflexa-ai/tsprov/graph` layer (multi-digraph + lineage queries) *did* ship in `0.5.0`; only
-DOT/image rendering of that graph remains out of scope.
 
 ## [0.6.0] — 2026-08-27
 
