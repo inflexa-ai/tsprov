@@ -13,10 +13,15 @@
 
 import { DateTime } from "luxon";
 
-import { escapeKeyField, Identifier, type QualifiedName } from "./identifier.js";
+import {
+  escapeKeyField,
+  Identifier,
+  type NameSpelling,
+  type QualifiedName,
+  quoteProvnString,
+} from "./identifier.js";
 import { parseXsdDateTime } from "./datetime.js";
 import { warn } from "./error.js";
-import { quoteMaybeMultiline } from "./format.js";
 import {
   PROV_INTERNATIONALIZEDSTRING,
   XSD_STRING,
@@ -237,15 +242,21 @@ export class Literal {
     return `L\u0000${[this.value, datatype, langtag].map(escapeKeyField).join("\u0000")}`;
   }
 
-  /** PROV-N representation: `"value"@lang` or `"value" %% datatype` (`model.py:214`). */
-  provnRepresentation(): string {
-    const quoted = quoteMaybeMultiline(this.value);
+  /**
+   * PROV-N representation: `"value"@lang` or `"value" %% datatype` (`model.py:214`). Without
+   * either it is a plain string: Python writes `%% None`, which reads back as another value.
+   *
+   * @param spell How to write the datatype.
+   */
+  provnRepresentation(spell?: NameSpelling): string {
+    const quoted = quoteProvnString(this.value);
     if (this.langtag) {
       return `${quoted}@${this.langtag}`;
     }
-    // Degenerate case: an untyped literal. Python emits `%% None`; we emit the
-    // datatype's display, or empty when absent (real literals always carry one).
-    return `${quoted} %% ${this.datatype ? String(this.datatype) : ""}`;
+    if (this.datatype === undefined) {
+      return quoted;
+    }
+    return `${quoted} %% ${spell ? spell(this.datatype) : this.datatype.provnBareRepresentation()}`;
   }
 
   /** PROV-N form, so a `Literal` stringifies like Python `__str__` (`model.py:176`). */

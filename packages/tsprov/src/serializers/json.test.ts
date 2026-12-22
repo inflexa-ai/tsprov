@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { DateTime } from "luxon";
 
 import { XSD_FLOAT } from "../constants.js";
+import { ProvBundle } from "../bundle.js";
 import { ProvDocument } from "../document.js";
-import { Identifier, QualifiedName } from "../identifier.js";
+import { Identifier, Namespace, QualifiedName } from "../identifier.js";
 import { Literal } from "../literal.js";
 import { ProvEntity } from "../record/element.js";
 import type { ProvRecord } from "../record/record.js";
@@ -36,6 +37,127 @@ describe("PROV-JSON serializer basics", () => {
     b.entity("ex:nested");
     const back = ProvDocument.deserialize(d.serialize("json"), "json");
     expect(d.equals(back)).toBe(true);
+  });
+});
+
+describe("PROV-JSON bundle identifiers", () => {
+  const PREFIX = { ex: "http://document/" };
+
+  test("the identifier resolves with the prefixes of the bundle", () => {
+    const text = JSON.stringify({
+      prefix: PREFIX,
+      bundle: {
+        "ex:b": { prefix: { ex: "http://bundle/" }, entity: { "ex:e": {} } },
+        "own:b": { prefix: { own: "http://own/" } },
+        "ex:c": {},
+      },
+    });
+    const d = ProvDocument.deserialize(text);
+    expect(d.bundles.map((b) => b.identifier?.uri)).toEqual([
+      "http://bundle/b",
+      "http://own/b",
+      "http://document/c",
+    ]);
+    expect(d.serialize()).toBe(text);
+  });
+
+  test("an identifier that the bundle would read as another IRI gets a fresh prefix", () => {
+    const d = new ProvDocument(null, PREFIX);
+    d.bundle("ex:b").addNamespace("ex", "http://bundle/");
+    expect(JSON.parse(d.serialize()).bundle).toEqual({
+      "ns1:b": { prefix: { ex: "http://bundle/", ns1: "http://document/" } },
+    });
+    const back = ProvDocument.deserialize(d.serialize());
+    expect(back.bundles[0]?.identifier?.uri).toBe("http://document/b");
+  });
+
+  test("two bundles with one short text both stay", () => {
+    const d = new ProvDocument();
+    for (const uri of ["http://one/", "http://two/"]) {
+      const ns = new Namespace("p", uri);
+      d.addBundle(new ProvBundle(null, ns.qn("b"), [ns]));
+    }
+    const back = ProvDocument.deserialize(d.serialize());
+    expect(back.bundles.map((b) => b.identifier?.uri)).toEqual([
+      "http://one/b",
+      "http://two/b",
+    ]);
+  });
+
+  test("a prefix with the name of the scheme does not capture the identifier", () => {
+    const d = new ProvDocument(null, { ex: "http://document/", http: "http://trap/" });
+    d.bundle("ex:b").addNamespace("ex", "http://bundle/");
+    const back = ProvDocument.deserialize(d.serialize());
+    expect(back.bundles[0]?.identifier?.uri).toBe("http://document/b");
+  });
+
+  test.each<[string, (d: ProvDocument) => void, string, Record<string, string>]>([
+    [
+      "a fresh prefix comes before the default namespace",
+      (d) => {
+        d.setDefaultNamespace("http://d/");
+        d.bundle("b").setDefaultNamespace("http://e/");
+      },
+      "ns1:b",
+      { ns1: "http://d/", default: "http://e/" },
+    ],
+    [
+      "a prefix of the bundle for the same IRI is used again",
+      (d) => {
+        const b = d.bundle("ex:b");
+        b.addNamespace("ex", "http://bundle/");
+        b.addNamespace("doc", "http://document/");
+      },
+      "doc:b",
+      { ex: "http://bundle/", doc: "http://document/" },
+    ],
+    [
+      "a prefix that the bundle renamed does not change the key",
+      (d) => {
+        const b = d.bundle("ex:b");
+        b.addNamespace("p", "http://q/");
+        b.addNamespace("ex", "http://q/");
+      },
+      "ex:b",
+      { p: "http://q/" },
+    ],
+    [
+      "a fresh prefix is not one that the document or the bundle binds",
+      (d) => {
+        d.addNamespace("ns1", "http://taken/");
+        const b = d.bundle("ex:b");
+        b.addNamespace("ex", "http://bundle/");
+        b.addNamespace("ns2", "http://also/");
+      },
+      "ns3:b",
+      { ex: "http://bundle/", ns2: "http://also/", ns3: "http://document/" },
+    ],
+  ])("%s, and a read and a write give the same bytes", (_name, build, key, prefix) => {
+    const d = new ProvDocument(null, PREFIX);
+    build(d);
+    const text = d.serialize();
+    expect(JSON.stringify(JSON.parse(text).bundle)).toBe(
+      JSON.stringify({ [key]: { prefix } }),
+    );
+    expect(ProvDocument.deserialize(text).serialize()).toBe(text);
+  });
+
+  test("a namespace IRI that starts like a fresh prefix does not stop the search", () => {
+    const d = new ProvDocument(null, { ...PREFIX, x: "ns" });
+    d.bundle("ex:b").addNamespace("ex", "http://bundle/");
+    const back = ProvDocument.deserialize(d.serialize());
+    expect(back.bundles[0]?.identifier?.uri).toBe("http://document/b");
+  });
+
+  test("a repeated identifier is refused", () => {
+    expect(() =>
+      ProvDocument.deserialize(
+        JSON.stringify({
+          prefix: PREFIX,
+          bundle: { "ex:b": {}, "http://document/b": {} },
+        }),
+      ),
+    ).toThrow("A bundle with that identifier already exists");
   });
 });
 

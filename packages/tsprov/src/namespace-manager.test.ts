@@ -105,6 +105,16 @@ describe("default namespace", () => {
   });
 });
 
+describe("URI compaction", () => {
+  test("removes only the leading namespace URI", () => {
+    const nm = new NamespaceManager();
+    nm.addNamespace(new Namespace("ex", "http://ex/"));
+    const qn = nm.validQualifiedName("http://ex/r?u=http://ex/a")!;
+    expect(qn.localpart).toBe("r?u=http://ex/a");
+    expect(qn.uri).toBe("http://ex/r?u=http://ex/a");
+  });
+});
+
 describe("anonymous identifiers", () => {
   test("are sequential blank-node ids", () => {
     const nm = new NamespaceManager();

@@ -50,6 +50,7 @@ import type {
 // (which value-imports `ProvBundle` from here).
 import type { ProvDocument } from "./document.js";
 import { ProvException } from "./error.js";
+import { ProvNScope, assertWritable } from "./provn-scope.js";
 import { ensureDateTime, type DateLike } from "./datetime.js";
 import {
   PROV_ENTITY,
@@ -359,36 +360,60 @@ export class ProvBundle implements RecordBundle {
    * default/prefix declarations, the records, and (for a document) the bundles.
    *
    * @param indentLevel Indentation depth (sub-bundles are nested one level in).
+   * @throws {ProvException} If the container holds a value that PROV-N has no text for.
    */
   getProvN(indentLevel = 0): string {
+    return this._writeProvN(indentLevel);
+  }
+
+  /** @internal {@link getProvN} inside the scope of an enclosing document. */
+  _writeProvN(indentLevel: number, parentScope?: ProvNScope): string {
     const indentation = "  ".repeat(indentLevel);
     const newline = `\n${"  ".repeat(indentLevel + 1)}`;
-    const lines: string[] = this.isDocument()
-      ? ["document"]
-      : [`bundle ${String(this._identifier)}`];
-
     const defaultNs = this._namespaces.getDefaultNamespace();
-    if (defaultNs) {
-      lines.push(`default <${defaultNs.uri}>`);
-    }
-    const registered = this._namespaces.getRegisteredNamespaces();
-    for (const ns of registered) {
-      lines.push(`prefix ${ns.prefix} <${ns.uri}>`);
-    }
-    if (defaultNs || registered.length > 0) {
-      lines.push(""); // blank line between declarations and assertions
-    }
+    const scope = new ProvNScope(
+      [
+        ...this._namespaces.getRegisteredNamespaces(),
+        ...(defaultNs ? [defaultNs] : []),
+      ],
+      parentScope,
+    );
 
-    for (const record of this._records) {
-      lines.push(record.getProvN());
+    // The names add to the declarations, so the header is assembled last. A bundle identifier
+    // is read in the scope of the bundle itself (PROV-N 3.1.3).
+    let opening = "document";
+    if (!this.isDocument()) {
+      if (this._identifier === null) {
+        throw new ProvException("PROV-N cannot write a bundle without an identifier");
+      }
+      opening = `bundle ${scope.spell(this._identifier)}`;
     }
-    lines.push(...this.subBundleProvN(indentLevel + 1));
+    const statements = this._records.map((record) => {
+      for (const [name, values] of record.attributeEntries()) {
+        // A formal attribute has one position in a statement, but a membership can hold more
+        // than one member.
+        if (values.length > 1 && record.formalAttributesOrder.some((formal) => formal.equals(name))) {
+          throw new ProvException(
+            `PROV-N cannot write more than one value of ${String(name)} in one statement`,
+          );
+        }
+        for (const value of values) {
+          assertWritable(name, value);
+        }
+      }
+      return record.getProvN(scope.spell);
+    });
+    statements.push(...this.subBundleProvN(indentLevel + 1, scope));
 
-    return `${lines.join(newline)}\n${indentation}${this.isDocument() ? "endDocument" : "endBundle"}`;
+    const declarations = scope.declarations();
+    if (declarations.length > 0) {
+      declarations.push(""); // blank line between declarations and assertions
+    }
+    return `${[opening, ...declarations, ...statements].join(newline)}\n${indentation}${this.isDocument() ? "endDocument" : "endBundle"}`;
   }
 
   /** PROV-N of nested bundles — empty for a plain bundle; overridden by `ProvDocument`. */
-  protected subBundleProvN(_indentLevel: number): string[] {
+  protected subBundleProvN(_indentLevel: number, _scope: ProvNScope): string[] {
     return [];
   }
 

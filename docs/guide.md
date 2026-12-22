@@ -343,8 +343,8 @@ const auto = read(json);                             // read() probes formats
 
 - **PROV-JSON** supports both `serialize` and `deserialize`, and round-trips losslessly under
   `equals()`.
-- **PROV-N** is **serialize-only** — there is no standard PROV-N parser, matching the reference
-  library (`deserialize("…", "provn")` throws `UnsupportedOperationError`).
+- **PROV-N** is **serialize-only** — tsprov has no PROV-N parser, and Python `prov` 3.3.1 reads its
+  output (`deserialize("…", "provn")` throws `UnsupportedOperationError`).
 - **`read(content, format?)`** returns a `ProvDocument`; with no `format` it auto-detects by trying
   each registered serializer.
 
@@ -597,7 +597,8 @@ src/
   literal.ts             Literal + XSD datatype parsing
   datetime.ts            luxon facade (ISO parse/format ≈ Python isoformat)
   value.ts               the AttrValue union + valueKey (the equality primitive)
-  format.ts              PROV-N value formatting (incl. the C %g float formatter)
+  format.ts              PROV-N text of single values
+  provn-scope.ts         PROV-N names and declarations of one document or bundle
   error.ts               ProvError hierarchy + warning callback
   record/
     attributes.ts        AttributeStore (ordered, value-deduped)
