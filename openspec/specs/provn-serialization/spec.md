@@ -1,6 +1,10 @@
 # provn-serialization
 
-## ADDED Requirements
+## Purpose
+
+What a PROV-N reader gets from the text that tsprov writes: values, datatypes, and names equal to those of the document, or an error of the writer.
+
+## Requirements
 
 ### Requirement: Numbers and booleans keep value and datatype
 
@@ -24,7 +28,7 @@ The PROV-N writer SHALL write each number without loss of digits, with the XSD d
 
 ### Requirement: Strings and IRIs are escaped
 
-The PROV-N writer SHALL write each string, literal, and IRI value so that a reader gets the same characters.
+The PROV-N writer SHALL write each string, literal, and IRI value so that a reader gets the same characters. A literal typed `xsd:QName` or `prov:QUALIFIED_NAME` keeps its characters in the text, and a reader resolves them (DEVIATIONS D31).
 
 #### Scenario: Backslash, quote, line feed, and carriage return
 - **WHEN** a value contains or ends with any of these characters
@@ -69,6 +73,14 @@ Every name in the text (identifiers, attribute names, name values, datatypes, bu
 #### Scenario: Lone surrogate
 - **WHEN** a string holds half of a surrogate pair
 - **THEN** `getProvN()` throws a `ProvException`
+
+#### Scenario: More than one value for one position
+- **WHEN** a membership record holds more than one member
+- **THEN** `getProvN()` throws a `ProvException` that names the attribute
+
+#### Scenario: Bundle without an identifier
+- **WHEN** `getProvN()` is called on a bundle without an identifier
+- **THEN** it throws a `ProvException`
 
 #### Scenario: Malformed language tag or time
 - **WHEN** a document holds a language tag such as `en_US`, or an invalid time
