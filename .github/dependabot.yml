@@ -10,10 +10,6 @@
 # ecosystem (it does for npm), so a CVE in a transitive dep surfaces as a Dependabot
 # *alert* but will not open a PR by itself: the weekly version bump is what actually
 # closes it. Do not read a quiet PR queue as a clean dependency tree.
-#
-# Dependabot's commits cannot carry a `Signed-off-by:` trailer, which would otherwise fail
-# the DCO check on every one of its PRs — .github/workflows/dco.yml already allowlists
-# `dependabot[bot]` for exactly this.
 version: 2
 
 updates:
