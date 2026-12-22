@@ -45,7 +45,7 @@ revision/quotation/primary-source are asserted types on ProvDerivation (getAsser
 - unified() deduplicates same-id records but does not flatten bundles; flattened() (src/document.ts:121-134) does. Python's prov_to_graph unifies first (graph.py:68) and only ever sees document-level records — a known blind spot we can improve on.
 - The Python reference's entire graph story is prov_to_graph/graph_to_prov — a Nethetic "inferred nodes" (built with a bundle=None sentinel) for endpoints that were
 referenced but never declared. No traversal, no query — consumers are expected to
-- Roadmap M8 (docs/migration/02-migration-roadmap.md:213-222) already plans src/graph.ts under a tsprov/graph subpath export, with the dependency analysis recommending a hand-rolled ~40-line MultiDiGraph keyed by identifier.uri over graphology (03-dependency-analysis.md:75-80) — zero new dependencies. The pre-M6 fence on touching it is lifted (M0–M6 complete, 640 tests green). But the docs plan M8 as a pure format converter; a query API on top is new scope.
+- The port roadmap already plans src/graph.ts under a tsprov/graph subpath export, with the dependency analysis recommending a hand-rolled ~40-line MultiDiGraph keyed by identifier.uri over graphology — zero new dependencies. The pre-M6 fence on touching it is lifted (M0–M6 complete, 640 tests green). But the docs plan M8 as a pure format converter; a query API on top is new scope.
 
 4. Prior art — the load-bearing findings
 
@@ -93,4 +93,4 @@ Phase 1 (reframed M8): tsprov/graph = index/GraphView + provToGraph/graphToProv 
 
 Open decisions I'd want your call on before speccing: (a) does this replace M8's nd beside it; (b) result-validity policy — widen the subgraph to include n-aryrelation legs, or allow dangling references (I lean widen-by-default with an opt-out); (c) does the fluent record API grow conveniences like entity.lineage(), or does everything stay behind the tsprov/graph subpath (I lean subpath-only — keeps the core dependency-light a (d) whether the resolver's fuzzy tier belongs in the library or stays acaller-supplied predicate (I lean: predicates + prefix/substring in the library, domain semantics like "path" in the caller).
 
-My working notes (including the full 15-relation direction table and both agents' verified reports) are in the session scratchpad if you want the raw material. If you tell me where you land on (a)–(d), I can draft the actual API spec against docs/migration/04-typescript- as the next step.
+My working notes (including the full 15-relation direction table and both agents' verified reports) are in the session scratchpad if you want the raw material. If you tell me where you land on (a)–(d), I can draft the actual API spec as the next step.

@@ -20,8 +20,7 @@
 - **D2 — Everything lives under the `./graph` subpath export.** Query is a separate,
   optional concern: no additions to `src/index.ts` or the core record/bundle surface, no
   fluent conveniences like `entity.lineage()`. The core stays luxon-only and unaware of the
-  graph layer. (`package.json` gains the `./graph` subpath per
-  `docs/migration/03-dependency-analysis.md:246-287`.)
+  graph layer. (`package.json` gains the `./graph` subpath.)
 - **D3 — Resolution ships default matchers, callers can inject their own.** Built-in
   selector forms: exact QName/URI, localpart/suffix, substring/regex over identifiers,
   record-class filter, attribute predicates (equals/contains/prefix), all composable.
@@ -41,8 +40,8 @@
   walked records in the result. Optionally (opt-in, default off), frontier entities are
   annotated with an attribute in a dedicated query namespace so even the serialized document
   carries the cutoff marker in-band.
-- **D5 — Zero new dependencies.** Hand-rolled MultiDiGraph per
-  `03-dependency-analysis.md:75-80`. No graphology, no dot dep (dot/visualization is
+- **D5 — Zero new dependencies.** Hand-rolled MultiDiGraph
+  ([Graph](../design.md#graph)). No graphology, no dot dep (dot/visualization is
   explicitly out of scope for this effort).
 - **D6 — Honesty discipline (inherited from PR #72).** Truncated and cyclic branches carry
   explicit markers (`revisit` / `depth`) in every representation; a safety ceiling backs

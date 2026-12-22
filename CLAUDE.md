@@ -44,10 +44,8 @@ Comment the surprising, the unsafe, and the load-bearing.
 ## Project: tsprov
 
 This repo ports the Python [`prov`](https://github.com/trungdong/prov) library (W3C PROV-DM,
-vendored at `reference/prov/`) to idiomatic TypeScript. The plan and progress live in
-`docs/migration/` — **read `docs/migration/00-overview.md` and the newest entry in
-`docs/migration/05-progress-log.md` (the running progress log) before starting work.** The
-reference Python is the spec:
+vendored at `reference/prov/`) to idiomatic TypeScript. **Read `docs/design.md` before
+starting work.** The reference Python is the spec:
 drive every port from it and its test corpus, and anchor non-obvious decisions to the source
 as `file.py:NN`.
 
@@ -71,7 +69,7 @@ to a **library** are kept (no TUI/db/CLI/module/event-bus rules).
   In this codebase that means `RecordBundle` (implemented by `ProvBundle`) and `Serializer`
   (implemented by `ProvNSerializer`/`ProvJsonSerializer`) stay `interface`s; do **not** "simplify" them
   to `type`. This is distinct from the PROV **record hierarchy**, which is class-based *by design*
-  (`docs/migration/04-typescript-feasibility.md §3`) — use classes where the design mandates them.
+  (`docs/design.md`, "Records are classes") — use classes where the design mandates them.
 - Always type function parameters and return values.
 - Comment every `any`/`unknown` usage with the WHY. The conventional `equals(other: unknown)`
   signature and `unknown` at deserialize boundaries are expected; explain any other use.
@@ -85,7 +83,7 @@ to a **library** are kept (no TUI/db/CLI/module/event-bus rules).
 - **Value equality is the load-bearing invariant.** Every PROV value type exposes `equals(other)`
   plus a canonical `key` getter — a `\u0000`-separated string that reproduces the exact Python
   `__hash__` inputs. **Never** use an object-keyed `Map`/`Set` for value semantics (JS keys by
-  reference); key by `.key` instead. See `docs/migration/04-typescript-feasibility.md §6`.
+  reference); key by `.key` instead. See `docs/design.md`, "Value equality".
 - **Named exports only; no default exports.** The single exception is `src/index.ts` — the
   package's public barrel (the entry point `package.json` resolves to). Internal modules import
   each other directly; never add other barrels or re-export files.
@@ -94,16 +92,14 @@ to a **library** are kept (no TUI/db/CLI/module/event-bus rules).
   (`moduleResolution: bundler`) both resolve the `.js` specifier to the `.ts` source, and `tsc`
   emits the specifier verbatim, so the published `dist/*.d.ts` is consumable under
   `moduleResolution: nodenext`/`node16` (which rejects extensionless relative imports, TS2834)
-  with **no post-build rewrite step**. A `.ts`-suffixed import breaks `bun run build:types`
+  with **no post-build rewrite step**. A `.ts`-suffixed import breaks `bun run build`
   (`tsconfig.build.json` sets `allowImportingTsExtensions: false`); an extensionless one breaks
   nodenext consumers. Package/bare imports (`luxon`, `bun:test`) take no extension.
-- **Filenames:** lowercase, kebab-case for multi-word names (`namespace-manager.ts`), matching
-  the canonical layout in `docs/migration/04-typescript-feasibility.md §2`.
+- **Filenames:** lowercase, kebab-case for multi-word names (`namespace-manager.ts`).
 - Explain **WHY** in comments, not HOW.
 - **No new dependencies without explicit approval.** The core ships with **luxon only**;
-  XML/RDF/graph/dot deps are optional peers behind subpath exports
-  (`docs/migration/03-dependency-analysis.md`). A package the migration docs did not already
-  call out needs sign-off first.
+  a format that needs a parser goes behind its own subpath export with an optional peer
+  (`docs/design.md`, "Dependencies").
 - **TODO format:** `// TODO(<tag>): <reason>` — never a bare `// TODO`. Tags: `extend` (revisit
   when capabilities grow), `perf` (fine now, optimize at scale), `slop` (works but should be
   cleaned up), `robustness` (missing hardening).
