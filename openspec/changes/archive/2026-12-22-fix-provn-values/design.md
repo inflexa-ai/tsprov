@@ -61,7 +61,13 @@ through rules 3 and 4.
 
 `String(record)` and `String(literal)` are used in messages, so they never
 throw: without a scope they escape, best effort. `ProvBundle.getProvN()` throws `ProvException` for
-a name without a legal IRI, a lone surrogate, a language tag outside the grammar, and an invalid `DateTime`.
+a name without a legal IRI, a lone surrogate, a language tag outside the grammar, an invalid `DateTime`,
+a second value for one position of a statement, and a
+bundle without an identifier.
+
+A literal typed `xsd:QName` or `prov:QUALIFIED_NAME` holds a text, and only the namespaces of a container give
+it a name. The writer does not resolve it (DEVIATIONS D31): the resolver compacts IRIs before it asks the
+document for a prefix, so an answer of the writer can differ from the one of a reader.
 
 ### D5: Times
 
@@ -76,7 +82,9 @@ An offset above 14:00 has no `xsd:dateTime` text, so PROV-N writes the same inst
 
 The reader applies the declarations of the bundle, then resolves the identifier in that scope, then
 decodes the records. The writer keeps `prefix:local` when that text resolves in the scope of the
-bundle to the same IRI and is not yet a key; else it declares a fresh prefix in the bundle and uses it.
+bundle to the same IRI and is not yet a key; else it uses a prefix that the bundle declares for
+the same namespace, or declares a fresh one. The writer asks the code of the reader, on the prefixes of the
+text: the live namespaces of a bundle also know prefixes that the text does not hold.
 A full IRI as the key is rejected: a registered prefix with the name of the scheme (`http`) captures it.
 Attaching must not re-home the identifier into the bundle, because that would add a prefix to the
 PROV-JSON of the bundle.
@@ -93,3 +101,20 @@ the bytes are the ones that Python read, the values are too.
 
 - An export that wrote a broken file now throws → the message names the IRI and the reason.
 - PROV-N text changes for every number and boolean → stated in the changelog, released in 0.7.0.
+
+## Responsibility map
+
+Paths are in `packages/tsprov/src`. `provn.test`, `json.test`, `format.test`, and `provn-oracle.test` are the test files.
+
+| Rule | Enforced in | Test | Findings |
+| --- | --- | --- | --- |
+| R1. A number has one text and one datatype in PROV-N and PROV-JSON | `literal.ts` `numberForm`, `format.ts` `provnNumber` | `format.test`, oracle `numbers` | |
+| R2. A string reads back with the same characters | `identifier.ts` `quoteProvnString` | `format.test`, oracle `strings`, `literals`, `iris` | S1 |
+| R3. A name in PROV-N reads back as the same IRI | `provn-scope.ts` `ProvNScope.spell` | `provn.test` "PROV-N names", oracle `names`, `scopes` | S3, K12 |
+| R4. A container without a PROV-N text throws | `provn-scope.ts` `assertWritable`, `ProvNScope.declare`; `bundle.ts` `_writeProvN` | `provn.test` "PROV-N refusals" | C07, K5, K15 |
+| R5. A time in PROV-N has an offset that `xsd:dateTime` permits | `format.ts` `provnTime` | `format.test` "provnTime" | C05, K16 |
+| R6. A bundle key in PROV-JSON reads back as the same IRI, and the search for it ends | `serializers/json.ts` `encodeBundleKey` | `json.test` "PROV-JSON bundle identifiers" | C01, C02 (known limit, D25), K1, K3, N3 |
+| R7. A write, a read, and a write give the same bundle key and prefixes | `serializers/json.ts` `encodeBundleKey` | `json.test` "a read and a write give the same bytes" | C03 (known limit when D25 applies), K2 |
+| R8. Compaction removes only the leading namespace IRI | `namespace-manager.ts` `validQualifiedName` | `namespace-manager.test` | K17 |
+
+There are no questions for the user.
