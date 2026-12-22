@@ -7,8 +7,8 @@ All notable changes to `tsprov` are documented here. The format is based on
 
 ### Not yet included
 
-PROV-XML, PROV-RDF, DOT (graph-visualisation) rendering, and the CLI. See `docs/migration/` for
-the roadmap and `DEVIATIONS.md` for intentional divergences from the Python reference. Note the
+PROV-XML, PROV-RDF, DOT (graph-visualisation) rendering, and the CLI. See `DEVIATIONS.md` for
+intentional divergences from the Python reference. Note the
 `@inflexa-ai/tsprov/graph` layer (multi-digraph + lineage queries) *did* ship in `0.5.0`; only
 DOT/image rendering of that graph remains out of scope.
 

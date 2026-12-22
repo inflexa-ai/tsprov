@@ -631,9 +631,7 @@ This is why the record hierarchy is **class-based** (not a discriminated union):
 `copy()` dispatch through the registry, and static `FORMAL_ATTRIBUTES` all want real classes with
 methods.
 
-The full design rationale lives in [`docs/migration/`](migration/) (the analysis that preceded the
-port), and the implementation history in
-[`docs/migration/05-progress-log.md`](migration/05-progress-log.md).
+The [design note](design.md) gives the reasons in full.
 
 ---
 
@@ -645,9 +643,8 @@ port), and the implementation history in
 ([§8](#8-graph--lineage-queries)) behind the optional `@inflexa-ai/tsprov/graph` subpath.
 
 **Not included:** PROV-XML, PROV-RDF / PROV-O, DOT / graph-image rendering (the `graph` subpath
-ships the graph *model* and lineage queries, not a visualiser), and a CLI. These are tracked as
-post-v1 milestones in the [migration roadmap](migration/02-migration-roadmap.md) and would ship
-behind optional subpath exports so the core stays dependency-light.
+ships the graph *model* and lineage queries, not a visualiser), and a CLI. Each would ship
+behind an optional subpath export so the core stays dependency-light.
 
 ---
 
